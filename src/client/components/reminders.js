@@ -1,0 +1,369 @@
+import { EMPTY_ARR } from '../constants.js'
+import { tf } from '../i18n.js'
+import { weekdayShort, computeStats, postponeTargetDate } from '../utils.js'
+import { apiState, apiOp } from '../api.js'
+import { Icon } from '../icons.js'
+import { requestOpenReport } from '../reportBus.js'
+import { ReminderItemRow } from './todo.js'
+import { React, h, useState, useEffect, useRef, useCallback } from '../react.js'
+
+export const SNOOZE_CHOICES = [10, 30, 60]
+
+export function ReminderDialog({ t, reminder, items, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence }) {
+  const [customMin, setCustomMin] = useState('15')
+  const customValue = Number(customMin)
+  const customValid = customMin !== '' && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440
+  const kind = reminder.kind
+  const isWeekly = kind === 'weekly'
+  const titleKey = kind === 'morning' ? 'reminderMorningTitle' : kind === 'evening' ? 'reminderEveningTitle' : 'reminderWeeklyTitle'
+  const iconName = kind === 'morning' ? 'clock' : kind === 'evening' ? 'note' : 'calendar'
+  const late = reminder.dueAt && reminder.firedAt && Date.parse(reminder.firedAt) - Date.parse(reminder.dueAt) > 5 * 60 * 1000
+  // `items` is the live list for that day (an empty array is a valid state,
+  // e.g. after every item was postponed); fall back to the snapshot only when
+  // the live list is not available yet.
+  const list = isWeekly ? EMPTY_ARR : Array.isArray(items) ? items : reminder.items || EMPTY_ARR
+  const stats = isWeekly ? reminder.stats || computeStats(EMPTY_ARR) : computeStats(list)
+  const openLeft = stats.total - stats.done
+  // Evening reminder only: an unfinished item can be carried to the next day
+  // (a stale catch-up reminder never moves items into the past).
+  const postponeTarget = postponeTargetDate(kind, reminder.date)
+  const postponeTitle = postponeTarget ? tf(t, 'quickPostponeTitle', { date: postponeTarget.slice(5), weekday: weekdayShort(t, postponeTarget) }) : ''
+  const body = []
+  if (isWeekly) {
+    body.push(
+      h(
+        'div',
+        { key: 'stats', className: 'wdt-rem-stats' },
+        tf(t, 'reminderWeekStats', { total: stats.total, done: stats.done, progress: stats.progress }),
+      ),
+    )
+    const content = report && typeof report.content === 'string' ? report.content : ''
+    body.push(
+      h(
+        'pre',
+        { key: 'content', className: 'wdt-report-pre' },
+        content ? content.slice(0, 2600) + (content.length > 2600 ? '\n…' : '') : t('reportEmpty'),
+      ),
+    )
+  } else {
+    body.push(
+      h(
+        'div',
+        { key: 'stats', className: 'wdt-rem-stats' },
+        tf(t, 'reminderWeekStats', { total: stats.total, done: stats.done, progress: stats.progress }),
+        openLeft > 0 ? h('span', { className: 'wdt-rem-note' }, tf(t, 'reminderOpenLeft', { n: openLeft })) : null,
+      ),
+    )
+    if (!list.length) body.push(h('p', { key: 'empty', className: 'wdt-rem-note' }, t('reminderEmptyDay')))
+    else
+      body.push(
+        h(
+          'div',
+          { key: 'list', className: 'wdt-rem-list' },
+          list.map((it) =>
+            h(ReminderItemRow, {
+              key: it.id,
+              t,
+              item: it,
+              busy,
+              onQuickUpdate,
+              onPostpone: kind === 'evening' && postponeTarget && typeof onPostpone === 'function' ? (id) => onPostpone(id, postponeTarget) : null,
+              postponeTitle,
+            }),
+          ),
+        ),
+      )
+    if (reminder.note) body.push(h('p', { key: 'note', className: 'wdt-rem-note' }, t('noteLabel') + '：' + reminder.note))
+  }
+  const foot = [
+    h('button', { key: 'ack', type: 'button', className: 'wdt-btn wdt-btn-ghost', disabled: busy, onClick: () => onAck(reminder.id) }, t('reminderAck')),
+  ]
+  if (typeof onSilence === 'function') {
+    foot.push(
+      h('button', { key: 'mute', type: 'button', className: 'wdt-btn wdt-btn-ghost', disabled: busy, onClick: () => onSilence(reminder.id) }, t('reminderMuteToday')),
+    )
+  }
+  if (typeof onSnooze === 'function') {
+    foot.push(
+      h(
+        'div',
+        { key: 'snooze', className: 'wdt-snooze' },
+        h(
+          'div',
+          { className: 'wdt-snooze-chips' },
+          SNOOZE_CHOICES.map((n) => h('button', { key: n, type: 'button', className: 'wdt-snooze-chip', disabled: busy, onClick: () => onSnooze(reminder.id, n) }, tf(t, 'reminderSnoozeMinutes', { n }))),
+        ),
+        h(
+          'div',
+          { className: 'wdt-snooze-custom' },
+          h('input', {
+            type: 'number',
+            min: 1,
+            max: 1440,
+            step: 1,
+            className: 'wdt-input',
+            value: customMin,
+            disabled: busy,
+            'aria-label': t('reminderCustomMin'),
+            title: t('reminderCustomMin'),
+            onChange: (e) => setCustomMin(e.target.value),
+          }),
+          h(
+            'button',
+            { type: 'button', className: 'wdt-btn wdt-btn-ghost wdt-btn-sm', disabled: busy || !customValid, title: customValid ? '' : t('reminderCustomInvalid'), onClick: () => onSnooze(reminder.id, customValue) },
+            t('reminderCustomApply'),
+          ),
+        ),
+        customMin !== '' && !customValid ? h('span', { className: 'wdt-rem-note' }, t('reminderCustomInvalid')) : null,
+      ),
+    )
+  }
+  if (isWeekly) {
+    foot.push(
+      h(
+        'button',
+        { key: 'report', type: 'button', className: 'wdt-btn wdt-btn-primary', onClick: () => onOpenReport(reminder.id, reminder.weekStart) },
+        h(Icon, { name: 'calendar', size: 14 }),
+        h('span', null, t('reportBtn')),
+      ),
+    )
+  } else {
+    foot.push(
+      h(
+        'button',
+        { key: 'go', type: 'button', className: 'wdt-btn wdt-btn-primary', onClick: () => onGoToday(reminder.id) },
+        h(Icon, { name: 'chevron-right', size: 14 }),
+        h('span', null, kind === 'evening' ? t('reminderLogProgress') : t('reminderGoToday')),
+      ),
+    )
+  }
+  return h(
+    'div',
+    {
+      className: 'wdt-overlay',
+      onMouseDown: (e) => {
+        if (e.target === e.currentTarget && !busy) onAck(reminder.id)
+      },
+    },
+    h(
+      'div',
+      { className: 'wdt-modal wdt-reminder', role: 'dialog', 'aria-modal': 'true', 'aria-label': t(titleKey) },
+      h(
+        'div',
+        { className: 'wdt-modal-head' },
+        h('span', { className: 'wdt-modal-icon', 'data-kind': kind }, h(Icon, { name: iconName, size: 17 })),
+        h(
+          'div',
+          { className: 'wdt-modal-title-wrap' },
+          h('h2', { className: 'wdt-modal-title' }, t(titleKey)),
+          h(
+            'div',
+            { className: 'wdt-modal-sub' },
+            h(
+              'span',
+              null,
+              isWeekly
+                ? reminder.weekStart + ' ~ ' + reminder.weekEnd
+                : (reminder.date || '') + ' ' + (reminder.date ? weekdayShort(t, reminder.date) : ''),
+            ),
+            late ? h('span', { className: 'wdt-late-tag' }, t('reminderLate')) : null,
+          ),
+        ),
+        h(
+          'button',
+          { type: 'button', className: 'wdt-modal-close', title: t('reminderAck'), 'aria-label': t('reminderAck'), onClick: () => onAck(reminder.id) },
+          h(Icon, { name: 'x', size: 15 }),
+        ),
+      ),
+      h('div', { className: 'wdt-modal-body' }, body),
+      h('div', { className: 'wdt-modal-foot' }, foot),
+    ),
+  )
+}
+
+export function ReminderHost({ t, onOpenPanel }) {
+  const [data, setData] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [toast, setToast] = useState(null)
+  const mountedRef = useRef(true)
+  const notifiedRef = useRef(new Set())
+  const toastTimerRef = useRef(null)
+
+  const flash = useCallback((text) => {
+    setToast(text)
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setToast(null)
+    }, 5000)
+  }, [])
+
+  const load = useCallback(async () => {
+    try {
+      const body = await apiState()
+      if (mountedRef.current) setData(body.data)
+    } catch {
+      /* keep the last snapshot; the next poll retries */
+    }
+  }, [])
+
+  useEffect(() => {
+    mountedRef.current = true
+    load()
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') load()
+    }, 5000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      mountedRef.current = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    }
+  }, [load])
+
+  const allPending = data && data.reminders && Array.isArray(data.reminders.pending) ? data.reminders.pending : EMPTY_ARR
+  const nowMs = Date.now()
+  const pending = allPending.filter((r) => !r.snoozedUntil || Date.parse(r.snoozedUntil) <= nowMs)
+  const reminder = pending.length ? pending[pending.length - 1] : null
+
+  // Best-effort system notifications for newly arrived reminders.
+  useEffect(() => {
+    for (const r of pending) {
+      if (notifiedRef.current.has(r.id)) continue
+      notifiedRef.current.add(r.id)
+      try {
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') continue
+        const title = r.kind === 'morning' ? t('reminderMorningTitle') : r.kind === 'evening' ? t('reminderEveningTitle') : t('reminderWeeklyTitle')
+        const body =
+          r.kind === 'weekly'
+            ? `${r.weekStart} ~ ${r.weekEnd}`
+            : `${r.date} · ${tf(t, 'reminderWeekStats', { total: r.stats ? r.stats.total : 0, done: r.stats ? r.stats.done : 0, progress: r.stats ? r.stats.progress : 0 })}`
+        new Notification(title, { body, tag: r.key })
+      } catch {
+        /* notifications are best-effort */
+      }
+    }
+  }, [pending, t])
+
+  const runOp = useCallback(
+    async (op, payload) => {
+      setBusy(true)
+      try {
+        const body = await apiOp(op, payload)
+        if (mountedRef.current) setData(body.data)
+        if (op === 'update') flash(t('updated'))
+        return true
+      } catch (e) {
+        if (mountedRef.current) flash((e && e.message) || String(e))
+        return false
+      } finally {
+        if (mountedRef.current) setBusy(false)
+      }
+    },
+    [flash, t],
+  )
+
+  const openPanel = useCallback(() => {
+    try {
+      if (typeof onOpenPanel === 'function') onOpenPanel()
+    } catch {
+      /* panel switch is best-effort */
+    }
+  }, [onOpenPanel])
+
+  const ack = useCallback((id) => runOp('ackReminder', { id }), [runOp])
+  const snooze = useCallback(
+    async (id, minutes) => {
+      const ok = await runOp('snoozeReminder', { id, minutes })
+      if (ok) {
+        const mins = Number(minutes) || 10
+        const due = new Date(Date.now() + mins * 60000)
+        const time = String(due.getHours()).padStart(2, '0') + ':' + String(due.getMinutes()).padStart(2, '0')
+        notifiedRef.current.delete(id)
+        flash(tf(t, 'reminderSnoozed', { time }))
+      }
+    },
+    [runOp, flash, t],
+  )
+  const silence = useCallback(
+    async (id) => {
+      const ok = await runOp('silenceReminder', { id })
+      if (ok) flash(t('reminderMuted'))
+    },
+    [runOp, flash, t],
+  )
+  const goToday = useCallback(
+    async (id) => {
+      openPanel()
+      return runOp('ackReminder', { id })
+    },
+    [openPanel, runOp],
+  )
+  const openReport = useCallback(
+    async (id, weekStart) => {
+      openPanel()
+      requestOpenReport(weekStart)
+      return runOp('ackReminder', { id })
+    },
+    [openPanel, runOp],
+  )
+  const quickUpdate = useCallback((id, patch) => runOp('update', { id, patch }), [runOp])
+  const postpone = useCallback(
+    async (id, toDate) => {
+      setBusy(true)
+      try {
+        const body = await apiOp('carryOver', { toDate, ids: [id] })
+        if (mountedRef.current) setData(body.data)
+        const result = (body && body.result) || {}
+        const moved = Array.isArray(result.moved) ? result.moved.length : 0
+        if (!moved) {
+          const skipped = Array.isArray(result.skipped) ? result.skipped[0] : null
+          flash(skipped && skipped.reason === 'duplicate' ? t('reminderPostponeDuplicate') : t('reminderPostponeFailed'))
+          return false
+        }
+        flash(tf(t, 'reminderPostponed', { date: toDate.slice(5) }))
+        return true
+      } catch (e) {
+        if (mountedRef.current) flash((e && e.message) || String(e))
+        return false
+      } finally {
+        if (mountedRef.current) setBusy(false)
+      }
+    },
+    [flash, t],
+  )
+
+  if (!reminder && !toast) return null
+  const allItems = data && Array.isArray(data.items) ? data.items : EMPTY_ARR
+  const liveItems = reminder && reminder.kind !== 'weekly' ? allItems.filter((it) => it.date === reminder.date) : EMPTY_ARR
+  const liveItemsOrNull = data && Array.isArray(data.items) ? liveItems : null
+  const report = reminder && reminder.kind === 'weekly' && data && data.reports ? data.reports[reminder.weekStart] : null
+
+  return h(
+    React.Fragment,
+    null,
+    reminder
+      ? h(ReminderDialog, {
+          key: reminder.id,
+          t,
+          reminder,
+          items: liveItemsOrNull,
+          report,
+          busy,
+          onAck: ack,
+          onGoToday: goToday,
+          onOpenReport: openReport,
+          onQuickUpdate: quickUpdate,
+          onPostpone: postpone,
+          onSnooze: snooze,
+          onSilence: silence,
+        })
+      : null,
+    toast ? h('div', { className: 'wdt-global-toast', role: 'alert' }, toast) : null,
+  )
+}

@@ -1,0 +1,53 @@
+{
+  "name": "dsh-workday-todos",
+  "version": "1.6.2",
+  "private": true,
+  "type": "module",
+  "description": "Workday todo tracking with per-item completion progress, project, git branch, document links, project filter chips, manual pinning and drag ordering, a minimal Bug quick-record form (summary + bug link + optional project, stored as a normal todo with the bug tag and shown with a red badge), configurable daily reminders with repeat weekdays and catch-up, snooze and silence-today, weekly reports with history browsing, a month calendar view, a 30-day recycle bin with undo, carry-over of unfinished items and today's todos in the assistant context (auto-injection can be toggled off for on-demand todo_query).",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "src",
+    "scripts",
+    "test",
+    "eslint.config.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "test": "node --test test/store.test.mjs test/reminders.test.mjs test/bug.test.mjs test/project.test.mjs",
+    "lint": "eslint .",
+    "check": "npm run lint && npm run build && npm test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0"
+  }
+}
