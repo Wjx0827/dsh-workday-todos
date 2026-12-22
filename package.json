@@ -1,10 +1,35 @@
 {
   "name": "dsh-workday-todos",
   "version": "1.6.2",
-  "private": true,
   "type": "module",
-  "description": "Workday todo tracking with per-item completion progress, project, git branch, document links, project filter chips, manual pinning and drag ordering, a minimal Bug quick-record form (summary + bug link + optional project, stored as a normal todo with the bug tag and shown with a red badge), configurable daily reminders with repeat weekdays and catch-up, snooze and silence-today, weekly reports with history browsing, a month calendar view, a 30-day recycle bin with undo, carry-over of unfinished items and today's todos in the assistant context (auto-injection can be toggled off for on-demand todo_query).",
+  "description": "Workday todo tracking for DeepSeek Harness: per-item progress, project and git branch auto-fill, links and tags, reminders with repeat days and catch-up, weekly reports, calendar, recycle bin, pinning and drag ordering.",
   "license": "MIT",
+  "author": "Wjx0827",
+  "homepage": "https://github.com/Wjx0827/dsh-workday-todos#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Wjx0827/dsh-workday-todos.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Wjx0827/dsh-workday-todos/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "todo",
+    "workday",
+    "progress",
+    "reminder",
+    "weekly-report",
+    "productivity"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -23,7 +48,8 @@
     "locale/*.json",
     "docs",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node scripts/build-client.mjs",
