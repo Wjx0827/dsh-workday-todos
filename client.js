@@ -126,6 +126,15 @@ var DICT = {
     bugLinkLabel: "Bug 链接",
     bugBadge: "Bug",
     bugBadgeTitle: "Bug 事项",
+    fieldFixStrategy: "修复策略（可选）",
+    fixStrategyPlaceholder: "打算怎么修？例如：先复现 → 定位同步模块 → 改重试逻辑 → 补单测",
+    fieldFixDue: "预计修复时间（可选）",
+    fieldPlanDue: "计划完成时间（可选）",
+    fixStrategyLabel: "修复策略",
+    fixDueLabel: "修复时间",
+    planDueLabel: "计划完成",
+    fixOverdue: "已逾期",
+    fixedAt: "已修复 {t}",
     fieldTitle: "标题",
     titlePlaceholder: "要做什么？例如：修复登录页 token 过期跳转失败",
     fieldDetail: "详情（可选）",
@@ -328,6 +337,15 @@ var DICT = {
     bugLinkLabel: "Bug link",
     bugBadge: "Bug",
     bugBadgeTitle: "Bug item",
+    fieldFixStrategy: "Fix strategy (optional)",
+    fixStrategyPlaceholder: "How to fix? e.g. reproduce → locate sync module → fix retry logic → add unit test",
+    fieldFixDue: "Expected fix date (optional)",
+    fieldPlanDue: "Planned completion date (optional)",
+    fixStrategyLabel: "Fix strategy",
+    fixDueLabel: "Fix date",
+    planDueLabel: "Planned",
+    fixOverdue: "Overdue",
+    fixedAt: "Fixed {t}",
     fieldTitle: "Title",
     titlePlaceholder: "What needs to be done? e.g. fix the expired-token redirect bug",
     fieldDetail: "Details (optional)",
@@ -648,7 +666,7 @@ var CSS = [
   ".wdt-card{box-sizing:border-box;border-radius:var(--dsw-radius-xl,16px);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1,#fff));border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l4,#e5e7eb));padding:12px 14px 10px 12px;display:flex;gap:10px;align-items:flex-start;transition:border-color .15s,box-shadow .15s,opacity .15s}",
   ".wdt-card:hover{box-shadow:var(--dsw-shadow-lv1,0 2px 8px rgba(0,0,0,.06))}",
   ".wdt-card.is-done .wdt-card-title{text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);color:var(--dsw-alias-label-tertiary,#8b93a1)}",
-  ".wdt-card.is-done .wdt-progress-row,.wdt-card.is-done .wdt-card-detail{opacity:.72}",
+  ".wdt-card.is-done .wdt-progress-row,.wdt-card.is-done .wdt-card-detail,.wdt-card.is-done .wdt-fix-row{opacity:.72}",
   ".wdt-card-editing{padding:12px 14px}",
   ".wdt-check{flex:none;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--dsw-alias-border-l3,#cfd3da);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-state-success-primary,#1f9d5c);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background-color .15s,border-color .15s,color .15s}",
   ".wdt-check svg{opacity:0;transition:opacity .12s}",
@@ -678,6 +696,14 @@ var CSS = [
   ".wdt-tag{color:var(--dsw-alias-brand-primary,#4f6ef7);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 8%,transparent)}",
   ".wdt-bug-badge{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d93025) 12%,transparent);color:var(--dsw-alias-state-error-primary,#d93025)}",
   ".wdt-card-detail{margin:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary,#5c6570);white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}",
+  ".wdt-fix-row{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-secondary,#5c6570);min-width:0}",
+  ".wdt-fix-row>svg{flex:none;margin-top:3px;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
+  ".wdt-fix-label{flex:none;font-weight:600;color:var(--dsw-alias-label-primary,#1f2328)}",
+  ".wdt-fix-strategy{white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;min-width:0}",
+  ".wdt-fix-due{font-variant-numeric:tabular-nums}",
+  ".wdt-fix-due-row.is-overdue{color:var(--dsw-alias-state-error-primary,#d93025)}",
+  ".wdt-fix-due-row.is-overdue .wdt-fix-label,.wdt-fix-due-row.is-overdue>svg{color:var(--dsw-alias-state-error-primary,#d93025)}",
+  ".wdt-overdue-badge{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d93025) 12%,transparent);color:var(--dsw-alias-state-error-primary,#d93025)}",
   ".wdt-progress-row{display:flex;align-items:center;gap:10px}",
   ".wdt-range{flex:1;min-width:0;height:18px;margin:0;accent-color:var(--dsw-alias-brand-primary,#4f6ef7);cursor:pointer}",
   '.wdt-card[data-status="doing"] .wdt-range{accent-color:var(--dsw-alias-state-business-primary,#3d63dd)}',
@@ -926,7 +952,7 @@ function sortForDisplay(list, byDateDesc) {
 function haystack(it) {
   const tags = Array.isArray(it.tags) ? it.tags.join(" ") : "";
   const links = Array.isArray(it.links) ? it.links.map((l) => `${l.label || ""} ${l.url || ""}`).join(" ") : "";
-  return [it.title || "", it.detail || "", it.project || "", it.branch || "", tags, links, it.date || ""].join(" ").toLowerCase();
+  return [it.title || "", it.detail || "", it.fixStrategy || "", it.fixDue || "", it.project || "", it.branch || "", tags, links, it.date || ""].join(" ").toLowerCase();
 }
 function parseTags(text) {
   const out = [];
@@ -1308,6 +1334,8 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
     const link = findBugLink(item.links);
     return link ? link.url : "";
   });
+  const [fixStrategy, setFixStrategy] = useState(item.fixStrategy || "");
+  const [fixDue, setFixDue] = useState(item.fixDue || "");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const onModeChange = (on) => {
@@ -1345,7 +1373,9 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       title: cleanTitle,
       project: project.trim(),
       setLinks: mergeBugLink(parseLinks(linksText), bugUrl, t("bugLinkLabel")),
-      setTags: withBugTag(parseTags(tagsText))
+      setTags: withBugTag(parseTags(tagsText)),
+      fixStrategy: fixStrategy.trim(),
+      fixDue: fixDue.trim()
     } : {
       title: cleanTitle,
       detail: detail.trim(),
@@ -1355,7 +1385,9 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       project: project.trim(),
       branch: branch.trim(),
       setLinks: parseLinks(linksText),
-      setTags: parseTags(tagsText)
+      setTags: parseTags(tagsText),
+      fixStrategy: "",
+      fixDue: fixDue.trim()
     };
     if (note.trim()) patch.note = note.trim();
     await onSave(patch);
@@ -1385,6 +1417,31 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
         disabled: !!busy,
         onChange: (e) => setBugUrl(e.target.value)
       })
+    ),
+    h(
+      "label",
+      { key: "bug-strategy", className: "wdt-field" },
+      h("span", { className: "wdt-field-label" }, t("fieldFixStrategy")),
+      h("textarea", {
+        className: "wdt-textarea",
+        rows: 2,
+        value: fixStrategy,
+        placeholder: t("fixStrategyPlaceholder"),
+        disabled: !!busy,
+        onChange: (e) => setFixStrategy(e.target.value)
+      })
+    ),
+    h(
+      "label",
+      { key: "bug-due", className: "wdt-field" },
+      h("span", { className: "wdt-field-label" }, t("fieldFixDue")),
+      h("input", {
+        className: "wdt-input",
+        type: "date",
+        value: fixDue,
+        disabled: !!busy,
+        onChange: (e) => setFixDue(e.target.value)
+      })
     )
   ];
   const fullFields = [
@@ -1400,7 +1457,8 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
         h("input", { className: "wdt-input", type: "number", min: 0, max: 100, step: 5, value: progress, disabled: !!busy, onChange: (e) => onProgressChange(e.target.value) })
       ),
       h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPriority")), h(PrioritySelect, { t, value: priority, onChange: setPriority, disabled: busy })),
-      h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldBranch")), h("input", { className: "wdt-input", value: branch, placeholder: t("branchPlaceholder"), onChange: (e) => setBranch(e.target.value) }))
+      h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldBranch")), h("input", { className: "wdt-input", value: branch, placeholder: t("branchPlaceholder"), onChange: (e) => setBranch(e.target.value) })),
+      h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPlanDue")), h("input", { className: "wdt-input", type: "date", value: fixDue, disabled: !!busy, onChange: (e) => setFixDue(e.target.value) }))
     ),
     h(
       "label",
@@ -1473,6 +1531,8 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
   const [linksText, setLinksText] = useState("");
   const [bugMode, setBugMode] = useState(false);
   const [bugUrl, setBugUrl] = useState("");
+  const [fixStrategy, setFixStrategy] = useState("");
+  const [fixDue, setFixDue] = useState("");
   const [error, setError] = useState("");
   const titleRef = useRef(null);
   useEffect(() => {
@@ -1503,7 +1563,9 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
         title: cleanTitle,
         project: project.trim(),
         tags: ["bug"],
-        links: mergeBugLink([], bugUrl, t("bugLinkLabel"))
+        links: mergeBugLink([], bugUrl, t("bugLinkLabel")),
+        fixStrategy: fixStrategy.trim(),
+        fixDue: fixDue.trim()
       });
       return;
     }
@@ -1516,7 +1578,8 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
       project: project.trim(),
       branch: branch.trim(),
       tags: parseTags(tagsText),
-      links: parseLinks(linksText)
+      links: parseLinks(linksText),
+      fixDue: fixDue.trim()
     });
   };
   const bugFields = [
@@ -1536,6 +1599,31 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
         placeholder: t("bugLinkPlaceholder"),
         disabled: !!busy,
         onChange: (e) => setBugUrl(e.target.value)
+      })
+    ),
+    h(
+      "label",
+      { key: "bug-strategy", className: "wdt-field" },
+      h("span", { className: "wdt-field-label" }, t("fieldFixStrategy")),
+      h("textarea", {
+        className: "wdt-textarea",
+        rows: 2,
+        value: fixStrategy,
+        placeholder: t("fixStrategyPlaceholder"),
+        disabled: !!busy,
+        onChange: (e) => setFixStrategy(e.target.value)
+      })
+    ),
+    h(
+      "label",
+      { key: "bug-due", className: "wdt-field" },
+      h("span", { className: "wdt-field-label" }, t("fieldFixDue")),
+      h("input", {
+        className: "wdt-input",
+        type: "date",
+        value: fixDue,
+        disabled: !!busy,
+        onChange: (e) => setFixDue(e.target.value)
       })
     )
   ];
@@ -1557,7 +1645,8 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
         h("input", { className: "wdt-input", type: "number", min: 0, max: 100, step: 5, value: progress, disabled: !!busy, onChange: (e) => onProgressChange(e.target.value) })
       ),
       h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPriority")), h(PrioritySelect, { t, value: priority, onChange: setPriority, disabled: busy })),
-      h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldBranch")), h("input", { className: "wdt-input", value: branch, placeholder: t("branchPlaceholder"), onChange: (e) => setBranch(e.target.value) }))
+      h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldBranch")), h("input", { className: "wdt-input", value: branch, placeholder: t("branchPlaceholder"), onChange: (e) => setBranch(e.target.value) })),
+      h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPlanDue")), h("input", { className: "wdt-input", type: "date", value: fixDue, disabled: !!busy, onChange: (e) => setFixDue(e.target.value) }))
     ),
     h(
       "label",
@@ -1667,6 +1756,8 @@ function TodoCard({
   const links = Array.isArray(item.links) ? item.links : [];
   const tags = Array.isArray(item.tags) ? item.tags : [];
   const bug = isBugItem(item);
+  const fixDue = typeof item.fixDue === "string" ? item.fixDue.trim() : "";
+  const fixOverdue = !!fixDue && !done && fixDue < todayStr();
   const statusLabel = (s) => t(s === "done" ? "statusDone" : s === "doing" ? "statusDoing" : "statusTodo");
   const metaChips = [];
   if (showDate) {
@@ -1816,6 +1907,20 @@ function TodoCard({
         metaChips
       ),
       item.detail ? h("p", { className: "wdt-card-detail" }, item.detail) : null,
+      item.fixStrategy ? h(
+        "div",
+        { className: "wdt-fix-row wdt-fix-strategy-row" },
+        h("span", { className: "wdt-fix-label" }, t("fixStrategyLabel")),
+        h("span", { className: "wdt-fix-strategy" }, item.fixStrategy)
+      ) : null,
+      fixDue ? h(
+        "div",
+        { className: "wdt-fix-row wdt-fix-due-row" + (fixOverdue ? " is-overdue" : "") },
+        h(Icon, { name: "calendar", size: 12 }),
+        h("span", { className: "wdt-fix-label" }, bug ? t("fixDueLabel") : t("planDueLabel")),
+        h("span", { className: "wdt-fix-due" }, fixDue),
+        fixOverdue ? h("span", { className: "wdt-badge wdt-overdue-badge" }, t("fixOverdue")) : null
+      ) : null,
       h(
         "div",
         { className: "wdt-progress-row" },

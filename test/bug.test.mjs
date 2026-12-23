@@ -100,3 +100,40 @@ test('a bug is stored like any other todo: summary title, bug tag, link, default
   assert.equal(fixed.progress, 100)
   assert.deepEqual(fixed.links, [{ label: 'Bug 链接', url: 'https://bug.example/1' }])
 })
+
+test('bug fix strategy and due date are stored, validated, searchable and cleared', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workday-todos-fix-'))
+  const now = () => new Date(2026, 11, 23, 10, 0, 0)
+  const store = new TodoStore(path.join(dir, 'data.json'), { now })
+  const { results } = store.addItems({
+    items: [
+      {
+        title: '订单导出报错 500',
+        tags: ['bug'],
+        fixStrategy: '  先复现 → 改重试逻辑 → 补单测  ',
+        fixDue: '2026-12-25',
+      },
+    ],
+  })
+  const item = results[0].item
+  assert.equal(item.fixStrategy, '先复现 → 改重试逻辑 → 补单测')
+  assert.equal(item.fixDue, '2026-12-25')
+
+  const reloaded = new TodoStore(path.join(dir, 'data.json'), { now })
+  assert.equal(reloaded.data.items[0].fixDue, '2026-12-25')
+  assert.equal(reloaded.data.items[0].fixStrategy, '先复现 → 改重试逻辑 → 补单测')
+  assert.equal(reloaded.query({ keyword: '重试' }).items.length, 1)
+  assert.equal(reloaded.query({ keyword: '2026-12-25' }).items.length, 1)
+
+  const updated = reloaded.updateItem(item.id, { fixDue: '2026/12/30', fixStrategy: '' })
+  assert.equal(updated.fixDue, '2026-12-30')
+  assert.equal(updated.fixStrategy, '')
+  assert.throws(() => reloaded.updateItem(item.id, { fixDue: '2026-02-31' }), /无效日期/)
+  assert.equal(reloaded.updateItem(item.id, { fixDue: '' }).fixDue, '')
+  assert.equal(reloaded.updateItem(item.id, { fixDue: 'tomorrow' }).fixDue, '2026-12-24')
+
+  // A plain todo may carry a planned date without any bug fields.
+  const plain = reloaded.addItems({ items: [{ title: '写接口文档', fixDue: '2026-12-26' }] }).results[0].item
+  assert.equal(plain.fixDue, '2026-12-26')
+  assert.equal(plain.fixStrategy, '')
+})

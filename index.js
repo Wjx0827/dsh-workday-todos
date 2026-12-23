@@ -119,6 +119,7 @@ function buildTodayContext(store) {
         if (it.priority === 'high') bits.push('优先级高')
         if (it.project) bits.push(`项目: ${it.project}`)
         if (it.branch) bits.push(`分支: ${it.branch}`)
+        if (it.fixDue) bits.push(`修复时间: ${it.fixDue}${it.status !== 'done' && it.fixDue < today ? '（已逾期）' : ''}`)
         if (it.carriedFrom) bits.push(`顺延自 ${it.carriedFrom}`)
         lines.push(`- 「${it.title}」 ${bits.join(' ｜ ')}`)
       }
@@ -150,7 +151,7 @@ function buildTools(deps) {
       'project 与 branch 默认从当前会话工作区自动探测（无需向用户追问分支）；用户明确说了分支或项目时以用户为准。' +
       'pinned=true 可把事项置顶（置顶事项固定显示在当天列表最前）。' +
       '同一日期下标题相同的待办会合并更新而不是重复新增。返回每个事项的 id，后续更新、查询会用到。' +
-      '记录 Bug 时：标题写简要情况，链接放入 links（label 为“Bug 链接”），标签加 "bug"，不需要填写进度、详情或分支；之后修复时用 todo_update 更新即可。' +
+      '记录 Bug 时：标题写简要情况，链接放入 links（label 为“Bug 链接”），标签加 "bug"，不需要填写进度、详情或分支；用户提到修复策略或预计修复时间时分别填入 fixStrategy、fixDue（YYYY-MM-DD，只填日期），之后修复时用 todo_update 更新即可。' +
       '注意：如果用户是在汇报已有事项的进展/完成情况，请优先按今日待办上下文里的 id 用 todo_update 更新已有事项，不要用 todo_add 重复新建；若自动注入已关闭或不确定是否已有事项，先 todo_query 核对，避免重复新建；只有确实的新事项才用本工具。',
     parameters: {
       type: 'object',
@@ -171,6 +172,8 @@ function buildTools(deps) {
               progress: { type: 'number', description: '完成度 0-100。100 自动视为 done，1-99 自动视为 doing，0 视为 todo；只说状态不说进度时可省略' },
               priority: { type: 'string', enum: ['high', 'medium', 'low'], description: '优先级：high 高 / medium 中 / low 低。默认 medium' },
               pinned: { type: 'boolean', description: '是否置顶（置顶事项固定显示在当天列表最前）' },
+              fixStrategy: { type: 'string', description: 'Bug 修复策略（仅 Bug 单，选填）：打算怎么修，例如“先复现 → 定位同步模块 → 改重试逻辑 → 补单测”；用户没说就留空，不要编造' },
+              fixDue: { type: 'string', description: '预计修复日期（Bug 单，选填，YYYY-MM-DD，只填日期）；普通事项可作为计划完成日期' },
               project: { type: 'string', description: '项目名，默认取当前工作区/仓库目录名' },
               branch: { type: 'string', description: 'Git 分支名，默认自动探测当前工作区分支' },
               links: {
@@ -202,7 +205,7 @@ function buildTools(deps) {
   const updateTool = {
     name: 'todo_update',
     description:
-      '更新已记录的工作待办事项：推进完成度或改变状态（例如“完成了”“到 80% 了”“先不做了”）、置顶/取消置顶（pinned: true/false）、补充详情、文档链接、分支、标签，或追加一条进度说明。' +
+      '更新已记录的工作待办事项：推进完成度或改变状态（例如“完成了”“到 80% 了”“先不做了”）、置顶/取消置顶（pinned: true/false）、补充详情、文档链接、分支、标签、修复策略或修复时间，或追加一条进度说明。' +
       '用 id 精确定位事项（id 来自 todo_add / todo_query / todo_day 的输出）；若没有 id，可传 date + title 精确匹配。' +
       '每次进度或状态变化都会自动写入进度历史；note 会作为本次变化说明一并保存。只传需要修改的字段即可。' +
       '记录进展前如不确定是否已有事项，先 todo_query 核对，避免重复新建或更新错事项。',
@@ -217,6 +220,8 @@ function buildTools(deps) {
         progress: { type: 'number', description: '新的完成度 0-100；100 自动变为 done，1-99 为 doing，0 为 todo' },
         priority: { type: 'string', enum: ['high', 'medium', 'low'], description: '优先级' },
         pinned: { type: 'boolean', description: '是否置顶：true 置顶（固定在当天列表最前），false 取消置顶' },
+        fixStrategy: { type: 'string', description: 'Bug 修复策略（覆盖原值，传空字符串可清空）；仅当用户提到或修改修复策略时传' },
+        fixDue: { type: 'string', description: '预计修复日期（YYYY-MM-DD，只填日期；普通事项为计划完成日期；传空字符串可清空）' },
         project: { type: 'string', description: '项目名' },
         branch: { type: 'string', description: 'Git 分支名' },
         note: { type: 'string', description: '本次进度/状态变更的说明，例如“接口联调完成，等待测试”' },
@@ -233,7 +238,7 @@ function buildTools(deps) {
       store.refresh()
       let id = cleanText(a.id)
       const patch = {}
-      for (const k of ['detail', 'priority', 'pinned', 'project', 'branch', 'workspace', 'status', 'progress', 'note', 'addLinks', 'addTags', 'removeTags', 'setLinks', 'setTags']) {
+      for (const k of ['detail', 'priority', 'pinned', 'fixStrategy', 'fixDue', 'project', 'branch', 'workspace', 'status', 'progress', 'note', 'addLinks', 'addTags', 'removeTags', 'setLinks', 'setTags']) {
         if (a[k] !== undefined) patch[k] = a[k]
       }
       if (a.links !== undefined) patch.addLinks = a.links

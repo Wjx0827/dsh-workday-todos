@@ -1,5 +1,5 @@
 import { tf } from '../i18n.js'
-import { weekdayShort, fmtTime, isBugItem } from '../utils.js'
+import { weekdayShort, fmtTime, isBugItem, todayStr } from '../utils.js'
 import { Icon } from '../icons.js'
 import { ProgressSlider, TodoEditForm } from './forms.js'
 import { h, useState, useEffect, useRef } from '../react.js'
@@ -48,6 +48,8 @@ export function TodoCard({
   const links = Array.isArray(item.links) ? item.links : []
   const tags = Array.isArray(item.tags) ? item.tags : []
   const bug = isBugItem(item)
+  const fixDue = typeof item.fixDue === 'string' ? item.fixDue.trim() : ''
+  const fixOverdue = !!fixDue && !done && fixDue < todayStr()
   const statusLabel = (s) => t(s === 'done' ? 'statusDone' : s === 'doing' ? 'statusDoing' : 'statusTodo')
 
   const metaChips = []
@@ -211,6 +213,24 @@ export function TodoCard({
         metaChips,
       ),
       item.detail ? h('p', { className: 'wdt-card-detail' }, item.detail) : null,
+      item.fixStrategy
+        ? h(
+            'div',
+            { className: 'wdt-fix-row wdt-fix-strategy-row' },
+            h('span', { className: 'wdt-fix-label' }, t('fixStrategyLabel')),
+            h('span', { className: 'wdt-fix-strategy' }, item.fixStrategy),
+          )
+        : null,
+      fixDue
+        ? h(
+            'div',
+            { className: 'wdt-fix-row wdt-fix-due-row' + (fixOverdue ? ' is-overdue' : '') },
+            h(Icon, { name: 'calendar', size: 12 }),
+            h('span', { className: 'wdt-fix-label' }, bug ? t('fixDueLabel') : t('planDueLabel')),
+            h('span', { className: 'wdt-fix-due' }, fixDue),
+            fixOverdue ? h('span', { className: 'wdt-badge wdt-overdue-badge' }, t('fixOverdue')) : null,
+          )
+        : null,
       h(
         'div',
         { className: 'wdt-progress-row' },

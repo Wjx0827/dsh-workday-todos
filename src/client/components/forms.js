@@ -248,6 +248,8 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
     const link = findBugLink(item.links)
     return link ? link.url : ''
   })
+  const [fixStrategy, setFixStrategy] = useState(item.fixStrategy || '')
+  const [fixDue, setFixDue] = useState(item.fixDue || '')
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
 
@@ -288,6 +290,8 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
           project: project.trim(),
           setLinks: mergeBugLink(parseLinks(linksText), bugUrl, t('bugLinkLabel')),
           setTags: withBugTag(parseTags(tagsText)),
+          fixStrategy: fixStrategy.trim(),
+          fixDue: fixDue.trim(),
         }
       : {
           title: cleanTitle,
@@ -299,6 +303,8 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
           branch: branch.trim(),
           setLinks: parseLinks(linksText),
           setTags: parseTags(tagsText),
+          fixStrategy: '',
+          fixDue: fixDue.trim(),
         }
     if (note.trim()) patch.note = note.trim()
     await onSave(patch)
@@ -330,6 +336,31 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
         onChange: (e) => setBugUrl(e.target.value),
       }),
     ),
+    h(
+      'label',
+      { key: 'bug-strategy', className: 'wdt-field' },
+      h('span', { className: 'wdt-field-label' }, t('fieldFixStrategy')),
+      h('textarea', {
+        className: 'wdt-textarea',
+        rows: 2,
+        value: fixStrategy,
+        placeholder: t('fixStrategyPlaceholder'),
+        disabled: !!busy,
+        onChange: (e) => setFixStrategy(e.target.value),
+      }),
+    ),
+    h(
+      'label',
+      { key: 'bug-due', className: 'wdt-field' },
+      h('span', { className: 'wdt-field-label' }, t('fieldFixDue')),
+      h('input', {
+        className: 'wdt-input',
+        type: 'date',
+        value: fixDue,
+        disabled: !!busy,
+        onChange: (e) => setFixDue(e.target.value),
+      }),
+    ),
   ]
   const fullFields = [
     h(
@@ -345,6 +376,7 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       ),
       h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPriority')), h(PrioritySelect, { t, value: priority, onChange: setPriority, disabled: busy })),
       h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldBranch')), h('input', { className: 'wdt-input', value: branch, placeholder: t('branchPlaceholder'), onChange: (e) => setBranch(e.target.value) })),
+      h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPlanDue')), h('input', { className: 'wdt-input', type: 'date', value: fixDue, disabled: !!busy, onChange: (e) => setFixDue(e.target.value) })),
     ),
     h(
       'label',
@@ -418,6 +450,8 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
   const [linksText, setLinksText] = useState('')
   const [bugMode, setBugMode] = useState(false)
   const [bugUrl, setBugUrl] = useState('')
+  const [fixStrategy, setFixStrategy] = useState('')
+  const [fixDue, setFixDue] = useState('')
   const [error, setError] = useState('')
   const titleRef = useRef(null)
   useEffect(() => {
@@ -449,6 +483,8 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
         project: project.trim(),
         tags: ['bug'],
         links: mergeBugLink([], bugUrl, t('bugLinkLabel')),
+        fixStrategy: fixStrategy.trim(),
+        fixDue: fixDue.trim(),
       })
       return
     }
@@ -462,6 +498,7 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
       branch: branch.trim(),
       tags: parseTags(tagsText),
       links: parseLinks(linksText),
+      fixDue: fixDue.trim(),
     })
   }
   const bugFields = [
@@ -481,6 +518,31 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
         placeholder: t('bugLinkPlaceholder'),
         disabled: !!busy,
         onChange: (e) => setBugUrl(e.target.value),
+      }),
+    ),
+    h(
+      'label',
+      { key: 'bug-strategy', className: 'wdt-field' },
+      h('span', { className: 'wdt-field-label' }, t('fieldFixStrategy')),
+      h('textarea', {
+        className: 'wdt-textarea',
+        rows: 2,
+        value: fixStrategy,
+        placeholder: t('fixStrategyPlaceholder'),
+        disabled: !!busy,
+        onChange: (e) => setFixStrategy(e.target.value),
+      }),
+    ),
+    h(
+      'label',
+      { key: 'bug-due', className: 'wdt-field' },
+      h('span', { className: 'wdt-field-label' }, t('fieldFixDue')),
+      h('input', {
+        className: 'wdt-input',
+        type: 'date',
+        value: fixDue,
+        disabled: !!busy,
+        onChange: (e) => setFixDue(e.target.value),
       }),
     ),
   ]
@@ -503,6 +565,7 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
       ),
       h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPriority')), h(PrioritySelect, { t, value: priority, onChange: setPriority, disabled: busy })),
       h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldBranch')), h('input', { className: 'wdt-input', value: branch, placeholder: t('branchPlaceholder'), onChange: (e) => setBranch(e.target.value) })),
+      h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPlanDue')), h('input', { className: 'wdt-input', type: 'date', value: fixDue, disabled: !!busy, onChange: (e) => setFixDue(e.target.value) })),
     ),
     h(
       'label',
