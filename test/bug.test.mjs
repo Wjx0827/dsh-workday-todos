@@ -11,6 +11,9 @@ import {
   withoutBugTag,
   normalizeLinkUrl,
   mergeBugLink,
+  isValidDateStr,
+  nextWeekday,
+  addDays,
 } from '../src/client/utils.js'
 import { TodoStore } from '../lib/store.js'
 
@@ -136,4 +139,15 @@ test('bug fix strategy and due date are stored, validated, searchable and cleare
   const plain = reloaded.addItems({ items: [{ title: '写接口文档', fixDue: '2026-12-26' }] }).results[0].item
   assert.equal(plain.fixDue, '2026-12-26')
   assert.equal(plain.fixStrategy, '')
+})
+
+test('date picker helpers validate dates and find next weekday', () => {
+  assert.equal(isValidDateStr('2026-12-25'), true)
+  assert.equal(isValidDateStr('2026-02-31'), false)
+  assert.equal(isValidDateStr('2026/12/25'), false)
+  assert.equal(isValidDateStr(''), false)
+  // 2026-12-23 is a Wednesday, 2026-12-21 is a Monday.
+  assert.equal(nextWeekday('2026-12-23', 1), '2026-12-28')
+  assert.equal(nextWeekday('2026-12-21', 1), '2026-12-28')
+  assert.equal(addDays('2026-12-23', 1), '2026-12-24')
 })

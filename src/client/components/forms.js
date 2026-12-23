@@ -10,7 +10,14 @@ import {
   withBugTag,
   withoutBugTag,
   mergeBugLink,
+  todayStr,
+  addDays,
+  parseDateStr,
+  isValidDateStr,
+  nextWeekday,
+  pad2,
 } from '../utils.js'
+import { tf } from '../i18n.js'
 import { Icon } from '../icons.js'
 import { h, useState, useEffect, useRef } from '../react.js'
 
@@ -233,6 +240,213 @@ export function ProjectPicker({ t, value, projects, onChange, disabled, placehol
   )
 }
 
+// Due-date picker: clicking anywhere on the field opens a compact calendar
+// with quick choices (today / tomorrow / next Monday), so there is no need to
+// aim for the tiny native calendar button. A manual YYYY-MM-DD input is also
+// available inside the popover.
+export function DatePicker({ t, value, onChange, disabled, placeholder }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState(null)
+  const [manual, setManual] = useState('')
+  const [manualError, setManualError] = useState('')
+  const today = todayStr()
+  const current = isValidDateStr(value) ? value : ''
+  const [cursor, setCursor] = useState(() => {
+    const base = parseDateStr(current || today)
+    return { y: base.getFullYear(), m: base.getMonth() }
+  })
+  const rootRef = useRef(null)
+  const triggerRef = useRef(null)
+  const close = () => {
+    setOpen(false)
+    setPos(null)
+    setManual('')
+    setManualError('')
+  }
+  const openPop = () => {
+    if (disabled) return
+    const base = parseDateStr(current || today)
+    setCursor({ y: base.getFullYear(), m: base.getMonth() })
+    setManual('')
+    setManualError('')
+    const el = triggerRef.current
+    if (el && typeof el.getBoundingClientRect === 'function') {
+      const r = el.getBoundingClientRect()
+      const popWidth = 268
+      const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1024
+      setPos({ left: Math.max(8, Math.min(r.left, vw - popWidth - 8)), top: r.bottom + 4 })
+    }
+    setOpen(true)
+  }
+  useEffect(() => {
+    if (!open) return undefined
+    const onDocDown = (e) => {
+      if (rootRef.current && !rootRef.current.contains(e.target)) close()
+    }
+    const onScroll = (e) => {
+      // Scrolling the surrounding panel closes the popover; scrolling inside it is ignored.
+      if (rootRef.current && e.target && rootRef.current.contains(e.target)) return
+      close()
+    }
+    document.addEventListener('mousedown', onDocDown)
+    document.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('mousedown', onDocDown)
+      document.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [open])
+  const pick = (dateStr) => {
+    onChange(dateStr)
+    close()
+  }
+  const shiftMonth = (delta) => {
+    setCursor((c) => {
+      const d = new Date(c.y, c.m + delta, 1)
+      return { y: d.getFullYear(), m: d.getMonth() }
+    })
+  }
+  const applyManual = () => {
+    const s = manual.trim()
+    if (!s) {
+      close()
+      return
+    }
+    if (!isValidDateStr(s)) {
+      setManualError(t('dateInvalid'))
+      return
+    }
+    pick(s)
+  }
+  let pop = null
+  if (open) {
+    const months = String(t('months')).split(',')
+    const wdList = String(t('weekdays')).split(',').map((s) => s.trim())
+    const first = new Date(cursor.y, cursor.m, 1)
+    const offset = (first.getDay() + 6) % 7
+    const daysInMonth = new Date(cursor.y, cursor.m + 1, 0).getDate()
+    const cells = []
+    for (let i = 0; i < offset; i += 1) cells.push(h('div', { key: 'blank-' + i, className: 'wdt-cal-cell-blank wdt-date-cell-blank' }))
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const dateStr = `${cursor.y}-${pad2(cursor.m + 1)}-${pad2(d)}`
+      cells.push(
+        h(
+          'button',
+          {
+            key: dateStr,
+            type: 'button',
+            className: 'wdt-cal-cell wdt-date-cell',
+            'data-today': dateStr === today ? 'true' : 'false',
+            'data-selected': dateStr === current ? 'true' : 'false',
+            'aria-label': `${dateStr} ${weekdayShort(t, dateStr)}`,
+            onClick: () => pick(dateStr),
+          },
+          h('span', null, String(d)),
+        ),
+      )
+    }
+    const quick = [
+      { key: 'today', label: t('dateToday'), value: today },
+      { key: 'tomorrow', label: t('dateTomorrow'), value: addDays(today, 1) },
+      { key: 'next-mon', label: t('dateNextMonday'), value: nextWeekday(today, 1) },
+    ]
+    pop = h(
+      'div',
+      {
+        className: 'wdt-date-pop',
+        role: 'dialog',
+        'aria-label': t('pickDate'),
+        style: pos ? { left: pos.left + 'px', top: pos.top + 'px' } : undefined,
+      },
+      h(
+        'div',
+        { className: 'wdt-date-quick' },
+        quick.map((q) =>
+          h(
+            'button',
+            {
+              key: q.key,
+              type: 'button',
+              className: 'wdt-date-chip' + (current === q.value ? ' is-selected' : ''),
+              onClick: () => pick(q.value),
+            },
+            q.label,
+          ),
+        ),
+        current
+          ? h('button', { key: 'clear', type: 'button', className: 'wdt-date-chip wdt-date-chip-clear', onClick: () => pick('') }, t('dateClear'))
+          : null,
+      ),
+      h(
+        'div',
+        { className: 'wdt-date-head' },
+        h('button', { type: 'button', className: 'wdt-nav-btn wdt-date-nav', title: t('calendarPrev'), 'aria-label': t('calendarPrev'), onClick: () => shiftMonth(-1) }, h(Icon, { name: 'chevron-left', size: 13 })),
+        h('span', { className: 'wdt-date-month' }, tf(t, 'calendarMonth', { year: cursor.y, month: months[cursor.m] || '' })),
+        h('button', { type: 'button', className: 'wdt-nav-btn wdt-date-nav', title: t('calendarNext'), 'aria-label': t('calendarNext'), onClick: () => shiftMonth(1) }, h(Icon, { name: 'chevron-right', size: 13 })),
+      ),
+      h('div', { className: 'wdt-cal-grid wdt-date-grid' }, wdList.map((w, i) => h('div', { key: 'wd-' + i, className: 'wdt-cal-wd' }, w)), cells),
+      h(
+        'div',
+        { className: 'wdt-date-manual' },
+        h('input', {
+          className: 'wdt-input wdt-date-manual-input',
+          value: manual,
+          placeholder: t('dateManualPlaceholder'),
+          disabled: !!disabled,
+          'aria-label': t('dateManualPlaceholder'),
+          onChange: (e) => {
+            setManual(e.target.value)
+            if (manualError) setManualError('')
+          },
+          onKeyDown: (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              e.stopPropagation()
+              applyManual()
+            } else if (e.key === 'Escape') {
+              e.stopPropagation()
+              close()
+            }
+          },
+        }),
+        h('button', { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm wdt-date-apply', onClick: applyManual }, t('dateApply')),
+      ),
+      manualError ? h('div', { className: 'wdt-form-error wdt-date-error', role: 'alert' }, manualError) : null,
+    )
+  }
+  return h(
+    'div',
+    {
+      className: 'wdt-datepicker' + (open ? ' is-open' : ''),
+      ref: rootRef,
+      onKeyDown: (e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation()
+          close()
+        }
+      },
+    },
+    h(
+      'button',
+      {
+        type: 'button',
+        ref: triggerRef,
+        className: 'wdt-date-trigger' + (current ? ' has-value' : ''),
+        disabled: !!disabled,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': open,
+        title: current ? `${current} ${weekdayShort(t, current)}` : placeholder,
+        onClick: () => (open ? close() : openPop()),
+      },
+      h(Icon, { name: 'calendar', size: 13 }),
+      h('span', { className: 'wdt-date-trigger-text' }, current ? `${current} ${weekdayShort(t, current)}` : placeholder),
+      h(Icon, { name: 'chevron-down', size: 12 }),
+    ),
+    pop,
+  )
+}
+
 export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
   const [title, setTitle] = useState(item.title || '')
   const [detail, setDetail] = useState(item.detail || '')
@@ -350,16 +564,10 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       }),
     ),
     h(
-      'label',
+      'div',
       { key: 'bug-due', className: 'wdt-field' },
       h('span', { className: 'wdt-field-label' }, t('fieldFixDue')),
-      h('input', {
-        className: 'wdt-input',
-        type: 'date',
-        value: fixDue,
-        disabled: !!busy,
-        onChange: (e) => setFixDue(e.target.value),
-      }),
+      h(DatePicker, { t, value: fixDue, onChange: setFixDue, disabled: busy, placeholder: t('pickDate') }),
     ),
   ]
   const fullFields = [
@@ -376,7 +584,7 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       ),
       h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPriority')), h(PrioritySelect, { t, value: priority, onChange: setPriority, disabled: busy })),
       h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldBranch')), h('input', { className: 'wdt-input', value: branch, placeholder: t('branchPlaceholder'), onChange: (e) => setBranch(e.target.value) })),
-      h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPlanDue')), h('input', { className: 'wdt-input', type: 'date', value: fixDue, disabled: !!busy, onChange: (e) => setFixDue(e.target.value) })),
+      h('div', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPlanDue')), h(DatePicker, { t, value: fixDue, onChange: setFixDue, disabled: busy, placeholder: t('pickDate') })),
     ),
     h(
       'label',
@@ -534,16 +742,10 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
       }),
     ),
     h(
-      'label',
+      'div',
       { key: 'bug-due', className: 'wdt-field' },
       h('span', { className: 'wdt-field-label' }, t('fieldFixDue')),
-      h('input', {
-        className: 'wdt-input',
-        type: 'date',
-        value: fixDue,
-        disabled: !!busy,
-        onChange: (e) => setFixDue(e.target.value),
-      }),
+      h(DatePicker, { t, value: fixDue, onChange: setFixDue, disabled: busy, placeholder: t('pickDate') }),
     ),
   ]
   const addFullFields = [
@@ -565,7 +767,7 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
       ),
       h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPriority')), h(PrioritySelect, { t, value: priority, onChange: setPriority, disabled: busy })),
       h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldBranch')), h('input', { className: 'wdt-input', value: branch, placeholder: t('branchPlaceholder'), onChange: (e) => setBranch(e.target.value) })),
-      h('label', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPlanDue')), h('input', { className: 'wdt-input', type: 'date', value: fixDue, disabled: !!busy, onChange: (e) => setFixDue(e.target.value) })),
+      h('div', { className: 'wdt-field' }, h('span', { className: 'wdt-field-label' }, t('fieldPlanDue')), h(DatePicker, { t, value: fixDue, onChange: setFixDue, disabled: busy, placeholder: t('pickDate') })),
     ),
     h(
       'label',

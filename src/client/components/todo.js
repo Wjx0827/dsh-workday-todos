@@ -50,6 +50,7 @@ export function TodoCard({
   const bug = isBugItem(item)
   const fixDue = typeof item.fixDue === 'string' ? item.fixDue.trim() : ''
   const fixOverdue = !!fixDue && !done && fixDue < todayStr()
+  const strategyLines = typeof item.fixStrategy === 'string' ? item.fixStrategy.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : []
   const statusLabel = (s) => t(s === 'done' ? 'statusDone' : s === 'doing' ? 'statusDoing' : 'statusTodo')
 
   const metaChips = []
@@ -213,12 +214,16 @@ export function TodoCard({
         metaChips,
       ),
       item.detail ? h('p', { className: 'wdt-card-detail' }, item.detail) : null,
-      item.fixStrategy
+      strategyLines.length
         ? h(
             'div',
             { className: 'wdt-fix-row wdt-fix-strategy-row' },
             h('span', { className: 'wdt-fix-label' }, t('fixStrategyLabel')),
-            h('span', { className: 'wdt-fix-strategy' }, item.fixStrategy),
+            h(
+              'span',
+              { className: 'wdt-fix-strategy' },
+              strategyLines.map((line, i) => h('span', { key: i, className: 'wdt-fix-step' }, line)),
+            ),
           )
         : null,
       fixDue

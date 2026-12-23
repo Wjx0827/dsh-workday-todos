@@ -1,6 +1,6 @@
 {
   "name": "dsh-workday-todos",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "type": "module",
   "description": "Workday todo tracking for DeepSeek Harness: per-item progress, project and git branch auto-fill, links and tags, bug records with fix strategy and expected fix date, reminders with repeat days and catch-up, weekly reports, calendar, recycle bin, pinning and drag ordering.",
   "license": "MIT",

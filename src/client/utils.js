@@ -21,6 +21,17 @@ export function addDays(s, n) {
 export function todayStr() {
   return toDateStr(new Date())
 }
+export function isValidDateStr(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false
+  return toDateStr(parseDateStr(s)) === s
+}
+// Next occurrence of a weekday strictly after `s` (0 = Sunday … 6 = Saturday).
+export function nextWeekday(s, weekday) {
+  const d = parseDateStr(s)
+  let diff = (weekday - d.getDay() + 7) % 7
+  if (diff === 0) diff = 7
+  return addDays(s, diff)
+}
 export function weekdayShort(t, dateStr) {
   const list = String(t('weekdaysFull')).split(',')
   return list[parseDateStr(dateStr).getDay()] || ''

@@ -126,10 +126,18 @@ var DICT = {
     bugLinkLabel: "Bug 链接",
     bugBadge: "Bug",
     bugBadgeTitle: "Bug 事项",
-    fieldFixStrategy: "修复策略（可选）",
-    fixStrategyPlaceholder: "打算怎么修？例如：先复现 → 定位同步模块 → 改重试逻辑 → 补单测",
-    fieldFixDue: "预计修复时间（可选）",
-    fieldPlanDue: "计划完成时间（可选）",
+    fieldFixStrategy: "修复策略（修复大步骤，可选）",
+    fixStrategyPlaceholder: "按修复过程的大步骤填写，每行一步，例如：\n1. 复现问题\n2. 定位原因\n3. 修复并自测\n4. 提交代码\n5. 验证关闭",
+    fieldFixDue: "预计修复时间（可选，只填日期）",
+    fieldPlanDue: "计划完成时间（可选，只填日期）",
+    pickDate: "选择日期",
+    dateToday: "今天",
+    dateTomorrow: "明天",
+    dateNextMonday: "下周一",
+    dateClear: "清除",
+    dateApply: "确定",
+    dateManualPlaceholder: "或输入 YYYY-MM-DD",
+    dateInvalid: "日期格式应为 YYYY-MM-DD",
     fixStrategyLabel: "修复策略",
     fixDueLabel: "修复时间",
     planDueLabel: "计划完成",
@@ -337,10 +345,18 @@ var DICT = {
     bugLinkLabel: "Bug link",
     bugBadge: "Bug",
     bugBadgeTitle: "Bug item",
-    fieldFixStrategy: "Fix strategy (optional)",
-    fixStrategyPlaceholder: "How to fix? e.g. reproduce → locate sync module → fix retry logic → add unit test",
-    fieldFixDue: "Expected fix date (optional)",
-    fieldPlanDue: "Planned completion date (optional)",
+    fieldFixStrategy: "Fix strategy (major steps, optional)",
+    fixStrategyPlaceholder: "Major steps of the fix, one per line, e.g.:\n1. Reproduce the issue\n2. Find the root cause\n3. Fix and self-test\n4. Submit code\n5. Verify and close",
+    fieldFixDue: "Expected fix date (optional, date only)",
+    fieldPlanDue: "Planned completion date (optional, date only)",
+    pickDate: "Pick a date",
+    dateToday: "Today",
+    dateTomorrow: "Tomorrow",
+    dateNextMonday: "Next Monday",
+    dateClear: "Clear",
+    dateApply: "OK",
+    dateManualPlaceholder: "or type YYYY-MM-DD",
+    dateInvalid: "Use the YYYY-MM-DD format",
     fixStrategyLabel: "Fix strategy",
     fixDueLabel: "Fix date",
     planDueLabel: "Planned",
@@ -699,7 +715,8 @@ var CSS = [
   ".wdt-fix-row{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-secondary,#5c6570);min-width:0}",
   ".wdt-fix-row>svg{flex:none;margin-top:3px;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
   ".wdt-fix-label{flex:none;font-weight:600;color:var(--dsw-alias-label-primary,#1f2328)}",
-  ".wdt-fix-strategy{white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;min-width:0}",
+  ".wdt-fix-strategy{display:flex;flex-direction:column;gap:1px;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;min-width:0}",
+  ".wdt-fix-step{display:block}",
   ".wdt-fix-due{font-variant-numeric:tabular-nums}",
   ".wdt-fix-due-row.is-overdue{color:var(--dsw-alias-state-error-primary,#d93025)}",
   ".wdt-fix-due-row.is-overdue .wdt-fix-label,.wdt-fix-due-row.is-overdue>svg{color:var(--dsw-alias-state-error-primary,#d93025)}",
@@ -759,6 +776,32 @@ var CSS = [
   ".wdt-combo-option:hover,.wdt-combo-option.is-active{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}",
   ".wdt-combo-option.is-empty{color:var(--dsw-alias-label-tertiary,#8b93a1);font-weight:500;border-bottom:.5px solid var(--dsw-alias-border-l4,#e5e7eb);border-radius:7px 7px 0 0;margin-bottom:2px}",
   ".wdt-combo-option.is-selected{color:var(--dsw-alias-brand-primary,#4f6ef7);font-weight:600}",
+  ".wdt-datepicker{position:relative;min-width:0}",
+  ".wdt-date-trigger{box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 9px;font:inherit;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary,#1f2328);background:var(--dsw-alias-bg-layer-1,#fff);border:.5px solid var(--dsw-alias-border-l3,#d8dbe0);border-radius:9px;outline:none;cursor:pointer;text-align:left;transition:border-color .12s,box-shadow .12s}",
+  ".wdt-date-trigger:hover:not(:disabled){border-color:var(--dsw-alias-brand-primary,#4f6ef7)}",
+  ".wdt-date-trigger:focus-visible,.wdt-datepicker.is-open .wdt-date-trigger{border-color:var(--dsw-alias-brand-primary,#4f6ef7);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 18%,transparent)}",
+  ".wdt-date-trigger:disabled{opacity:.55;cursor:default}",
+  ".wdt-date-trigger>svg:first-child{flex:none;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
+  ".wdt-date-trigger.has-value>svg:first-child{color:var(--dsw-alias-brand-primary,#4f6ef7)}",
+  ".wdt-date-trigger-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-dimmed,#a3a9b3)}",
+  ".wdt-date-trigger.has-value .wdt-date-trigger-text{color:var(--dsw-alias-label-primary,#1f2328);font-variant-numeric:tabular-nums}",
+  ".wdt-date-trigger>svg:last-child{flex:none;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
+  ".wdt-date-pop{position:fixed;z-index:80;width:268px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:8px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#fff);border:.5px solid var(--dsw-alias-border-l3,#d8dbe0);box-shadow:0 10px 28px rgba(15,23,42,.16);display:flex;flex-direction:column;gap:6px}",
+  ".wdt-date-quick{display:flex;align-items:center;gap:4px;flex-wrap:wrap}",
+  ".wdt-date-chip{border:.5px solid var(--dsw-alias-border-l3,#d8dbe0);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.05));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;line-height:18px;padding:2px 8px;border-radius:999px;cursor:pointer;transition:background-color .12s,border-color .12s}",
+  ".wdt-date-chip:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}",
+  ".wdt-date-chip.is-selected{border-color:var(--dsw-alias-brand-primary,#4f6ef7);color:var(--dsw-alias-brand-primary,#4f6ef7);font-weight:600}",
+  ".wdt-date-chip-clear{margin-left:auto;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
+  ".wdt-date-head{display:flex;align-items:center;justify-content:space-between;gap:6px}",
+  ".wdt-date-month{flex:1;text-align:center;font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary,#1f2328)}",
+  ".wdt-date-nav{width:24px;height:24px}",
+  ".wdt-date-grid{gap:2px}",
+  ".wdt-date-cell{height:30px;border-radius:8px;font-size:12px;font-weight:500}",
+  ".wdt-date-cell-blank{height:30px}",
+  ".wdt-date-manual{display:flex;align-items:center;gap:4px;padding-top:6px;border-top:.5px solid var(--dsw-alias-border-l4,#e5e7eb)}",
+  ".wdt-date-manual-input{flex:1;min-width:0;height:28px;padding:0 7px;font-size:12px}",
+  ".wdt-date-apply{flex:none}",
+  ".wdt-date-error{margin:0 2px}",
   ".wdt-form-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}",
   ".wdt-mode-tabs{display:inline-flex;align-self:flex-start;gap:2px;padding:2px;border-radius:9px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.08))}",
   ".wdt-mode-tab{appearance:none;border:none;background:transparent;font:inherit;font-size:12px;line-height:18px;font-weight:500;color:var(--dsw-alias-label-secondary,#5c6570);padding:2px 10px;border-radius:7px;cursor:pointer}",
@@ -916,6 +959,16 @@ function addDays(s, n) {
 }
 function todayStr() {
   return toDateStr(/* @__PURE__ */ new Date());
+}
+function isValidDateStr(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ""))) return false;
+  return toDateStr(parseDateStr(s)) === s;
+}
+function nextWeekday(s, weekday) {
+  const d = parseDateStr(s);
+  let diff = (weekday - d.getDay() + 7) % 7;
+  if (diff === 0) diff = 7;
+  return addDays(s, diff);
 }
 function weekdayShort(t, dateStr) {
   const list = String(t("weekdaysFull")).split(",");
@@ -1319,6 +1372,205 @@ function ProjectPicker({ t, value, projects, onChange, disabled, placeholder }) 
     ) : null
   );
 }
+function DatePicker({ t, value, onChange, disabled, placeholder }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
+  const [manual, setManual] = useState("");
+  const [manualError, setManualError] = useState("");
+  const today = todayStr();
+  const current = isValidDateStr(value) ? value : "";
+  const [cursor, setCursor] = useState(() => {
+    const base = parseDateStr(current || today);
+    return { y: base.getFullYear(), m: base.getMonth() };
+  });
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  const close = () => {
+    setOpen(false);
+    setPos(null);
+    setManual("");
+    setManualError("");
+  };
+  const openPop = () => {
+    if (disabled) return;
+    const base = parseDateStr(current || today);
+    setCursor({ y: base.getFullYear(), m: base.getMonth() });
+    setManual("");
+    setManualError("");
+    const el = triggerRef.current;
+    if (el && typeof el.getBoundingClientRect === "function") {
+      const r = el.getBoundingClientRect();
+      const popWidth = 268;
+      const vw = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1024;
+      setPos({ left: Math.max(8, Math.min(r.left, vw - popWidth - 8)), top: r.bottom + 4 });
+    }
+    setOpen(true);
+  };
+  useEffect(() => {
+    if (!open) return void 0;
+    const onDocDown = (e) => {
+      if (rootRef.current && !rootRef.current.contains(e.target)) close();
+    };
+    const onScroll = (e) => {
+      if (rootRef.current && e.target && rootRef.current.contains(e.target)) return;
+      close();
+    };
+    document.addEventListener("mousedown", onDocDown);
+    document.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", onDocDown);
+      document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+  const pick = (dateStr) => {
+    onChange(dateStr);
+    close();
+  };
+  const shiftMonth = (delta) => {
+    setCursor((c) => {
+      const d = new Date(c.y, c.m + delta, 1);
+      return { y: d.getFullYear(), m: d.getMonth() };
+    });
+  };
+  const applyManual = () => {
+    const s = manual.trim();
+    if (!s) {
+      close();
+      return;
+    }
+    if (!isValidDateStr(s)) {
+      setManualError(t("dateInvalid"));
+      return;
+    }
+    pick(s);
+  };
+  let pop = null;
+  if (open) {
+    const months = String(t("months")).split(",");
+    const wdList = String(t("weekdays")).split(",").map((s) => s.trim());
+    const first = new Date(cursor.y, cursor.m, 1);
+    const offset = (first.getDay() + 6) % 7;
+    const daysInMonth = new Date(cursor.y, cursor.m + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < offset; i += 1) cells.push(h("div", { key: "blank-" + i, className: "wdt-cal-cell-blank wdt-date-cell-blank" }));
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const dateStr = `${cursor.y}-${pad2(cursor.m + 1)}-${pad2(d)}`;
+      cells.push(
+        h(
+          "button",
+          {
+            key: dateStr,
+            type: "button",
+            className: "wdt-cal-cell wdt-date-cell",
+            "data-today": dateStr === today ? "true" : "false",
+            "data-selected": dateStr === current ? "true" : "false",
+            "aria-label": `${dateStr} ${weekdayShort(t, dateStr)}`,
+            onClick: () => pick(dateStr)
+          },
+          h("span", null, String(d))
+        )
+      );
+    }
+    const quick = [
+      { key: "today", label: t("dateToday"), value: today },
+      { key: "tomorrow", label: t("dateTomorrow"), value: addDays(today, 1) },
+      { key: "next-mon", label: t("dateNextMonday"), value: nextWeekday(today, 1) }
+    ];
+    pop = h(
+      "div",
+      {
+        className: "wdt-date-pop",
+        role: "dialog",
+        "aria-label": t("pickDate"),
+        style: pos ? { left: pos.left + "px", top: pos.top + "px" } : void 0
+      },
+      h(
+        "div",
+        { className: "wdt-date-quick" },
+        quick.map(
+          (q) => h(
+            "button",
+            {
+              key: q.key,
+              type: "button",
+              className: "wdt-date-chip" + (current === q.value ? " is-selected" : ""),
+              onClick: () => pick(q.value)
+            },
+            q.label
+          )
+        ),
+        current ? h("button", { key: "clear", type: "button", className: "wdt-date-chip wdt-date-chip-clear", onClick: () => pick("") }, t("dateClear")) : null
+      ),
+      h(
+        "div",
+        { className: "wdt-date-head" },
+        h("button", { type: "button", className: "wdt-nav-btn wdt-date-nav", title: t("calendarPrev"), "aria-label": t("calendarPrev"), onClick: () => shiftMonth(-1) }, h(Icon, { name: "chevron-left", size: 13 })),
+        h("span", { className: "wdt-date-month" }, tf(t, "calendarMonth", { year: cursor.y, month: months[cursor.m] || "" })),
+        h("button", { type: "button", className: "wdt-nav-btn wdt-date-nav", title: t("calendarNext"), "aria-label": t("calendarNext"), onClick: () => shiftMonth(1) }, h(Icon, { name: "chevron-right", size: 13 }))
+      ),
+      h("div", { className: "wdt-cal-grid wdt-date-grid" }, wdList.map((w, i) => h("div", { key: "wd-" + i, className: "wdt-cal-wd" }, w)), cells),
+      h(
+        "div",
+        { className: "wdt-date-manual" },
+        h("input", {
+          className: "wdt-input wdt-date-manual-input",
+          value: manual,
+          placeholder: t("dateManualPlaceholder"),
+          disabled: !!disabled,
+          "aria-label": t("dateManualPlaceholder"),
+          onChange: (e) => {
+            setManual(e.target.value);
+            if (manualError) setManualError("");
+          },
+          onKeyDown: (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.stopPropagation();
+              applyManual();
+            } else if (e.key === "Escape") {
+              e.stopPropagation();
+              close();
+            }
+          }
+        }),
+        h("button", { type: "button", className: "wdt-btn wdt-btn-soft wdt-btn-sm wdt-date-apply", onClick: applyManual }, t("dateApply"))
+      ),
+      manualError ? h("div", { className: "wdt-form-error wdt-date-error", role: "alert" }, manualError) : null
+    );
+  }
+  return h(
+    "div",
+    {
+      className: "wdt-datepicker" + (open ? " is-open" : ""),
+      ref: rootRef,
+      onKeyDown: (e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          close();
+        }
+      }
+    },
+    h(
+      "button",
+      {
+        type: "button",
+        ref: triggerRef,
+        className: "wdt-date-trigger" + (current ? " has-value" : ""),
+        disabled: !!disabled,
+        "aria-haspopup": "dialog",
+        "aria-expanded": open,
+        title: current ? `${current} ${weekdayShort(t, current)}` : placeholder,
+        onClick: () => open ? close() : openPop()
+      },
+      h(Icon, { name: "calendar", size: 13 }),
+      h("span", { className: "wdt-date-trigger-text" }, current ? `${current} ${weekdayShort(t, current)}` : placeholder),
+      h(Icon, { name: "chevron-down", size: 12 })
+    ),
+    pop
+  );
+}
 function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
   const [title, setTitle] = useState(item.title || "");
   const [detail, setDetail] = useState(item.detail || "");
@@ -1432,16 +1684,10 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       })
     ),
     h(
-      "label",
+      "div",
       { key: "bug-due", className: "wdt-field" },
       h("span", { className: "wdt-field-label" }, t("fieldFixDue")),
-      h("input", {
-        className: "wdt-input",
-        type: "date",
-        value: fixDue,
-        disabled: !!busy,
-        onChange: (e) => setFixDue(e.target.value)
-      })
+      h(DatePicker, { t, value: fixDue, onChange: setFixDue, disabled: busy, placeholder: t("pickDate") })
     )
   ];
   const fullFields = [
@@ -1458,7 +1704,7 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       ),
       h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPriority")), h(PrioritySelect, { t, value: priority, onChange: setPriority, disabled: busy })),
       h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldBranch")), h("input", { className: "wdt-input", value: branch, placeholder: t("branchPlaceholder"), onChange: (e) => setBranch(e.target.value) })),
-      h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPlanDue")), h("input", { className: "wdt-input", type: "date", value: fixDue, disabled: !!busy, onChange: (e) => setFixDue(e.target.value) }))
+      h("div", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPlanDue")), h(DatePicker, { t, value: fixDue, onChange: setFixDue, disabled: busy, placeholder: t("pickDate") }))
     ),
     h(
       "label",
@@ -1615,16 +1861,10 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
       })
     ),
     h(
-      "label",
+      "div",
       { key: "bug-due", className: "wdt-field" },
       h("span", { className: "wdt-field-label" }, t("fieldFixDue")),
-      h("input", {
-        className: "wdt-input",
-        type: "date",
-        value: fixDue,
-        disabled: !!busy,
-        onChange: (e) => setFixDue(e.target.value)
-      })
+      h(DatePicker, { t, value: fixDue, onChange: setFixDue, disabled: busy, placeholder: t("pickDate") })
     )
   ];
   const addFullFields = [
@@ -1646,7 +1886,7 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
       ),
       h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPriority")), h(PrioritySelect, { t, value: priority, onChange: setPriority, disabled: busy })),
       h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldBranch")), h("input", { className: "wdt-input", value: branch, placeholder: t("branchPlaceholder"), onChange: (e) => setBranch(e.target.value) })),
-      h("label", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPlanDue")), h("input", { className: "wdt-input", type: "date", value: fixDue, disabled: !!busy, onChange: (e) => setFixDue(e.target.value) }))
+      h("div", { className: "wdt-field" }, h("span", { className: "wdt-field-label" }, t("fieldPlanDue")), h(DatePicker, { t, value: fixDue, onChange: setFixDue, disabled: busy, placeholder: t("pickDate") }))
     ),
     h(
       "label",
@@ -1758,6 +1998,7 @@ function TodoCard({
   const bug = isBugItem(item);
   const fixDue = typeof item.fixDue === "string" ? item.fixDue.trim() : "";
   const fixOverdue = !!fixDue && !done && fixDue < todayStr();
+  const strategyLines = typeof item.fixStrategy === "string" ? item.fixStrategy.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
   const statusLabel = (s) => t(s === "done" ? "statusDone" : s === "doing" ? "statusDoing" : "statusTodo");
   const metaChips = [];
   if (showDate) {
@@ -1907,11 +2148,15 @@ function TodoCard({
         metaChips
       ),
       item.detail ? h("p", { className: "wdt-card-detail" }, item.detail) : null,
-      item.fixStrategy ? h(
+      strategyLines.length ? h(
         "div",
         { className: "wdt-fix-row wdt-fix-strategy-row" },
         h("span", { className: "wdt-fix-label" }, t("fixStrategyLabel")),
-        h("span", { className: "wdt-fix-strategy" }, item.fixStrategy)
+        h(
+          "span",
+          { className: "wdt-fix-strategy" },
+          strategyLines.map((line, i) => h("span", { key: i, className: "wdt-fix-step" }, line))
+        )
       ) : null,
       fixDue ? h(
         "div",
