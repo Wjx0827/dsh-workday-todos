@@ -67,7 +67,8 @@ export function sortForDisplay(list, byDateDesc) {
 export function haystack(it) {
   const tags = Array.isArray(it.tags) ? it.tags.join(' ') : ''
   const links = Array.isArray(it.links) ? it.links.map((l) => `${l.label || ''} ${l.url || ''}`).join(' ') : ''
-  return [it.title || '', it.detail || '', it.fixStrategy || '', it.fixDue || '', it.project || '', it.branch || '', tags, links, it.date || ''].join(' ').toLowerCase()
+  const fixNodes = Array.isArray(it.fixNodes) ? it.fixNodes.map((n) => (n && n.text) || '').join(' ') : ''
+  return [it.title || '', it.detail || '', fixNodes, it.fixDue || '', it.project || '', it.branch || '', tags, links, it.date || ''].join(' ').toLowerCase()
 }
 export function parseTags(text) {
   const out = []

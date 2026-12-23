@@ -50,7 +50,7 @@ export function TodoCard({
   const bug = isBugItem(item)
   const fixDue = typeof item.fixDue === 'string' ? item.fixDue.trim() : ''
   const fixOverdue = !!fixDue && !done && fixDue < todayStr()
-  const strategyLines = typeof item.fixStrategy === 'string' ? item.fixStrategy.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : []
+  const fixNodes = Array.isArray(item.fixNodes) ? item.fixNodes.filter((n) => n && typeof n.text === 'string' && n.text.trim()) : []
   const statusLabel = (s) => t(s === 'done' ? 'statusDone' : s === 'doing' ? 'statusDoing' : 'statusTodo')
 
   const metaChips = []
@@ -214,15 +214,22 @@ export function TodoCard({
         metaChips,
       ),
       item.detail ? h('p', { className: 'wdt-card-detail' }, item.detail) : null,
-      strategyLines.length
+      fixNodes.length
         ? h(
             'div',
-            { className: 'wdt-fix-row wdt-fix-strategy-row' },
-            h('span', { className: 'wdt-fix-label' }, t('fixStrategyLabel')),
+            { className: 'wdt-fix-row wdt-fix-nodes-row' },
+            h('span', { className: 'wdt-fix-label' }, t('fixNodesLabel')),
             h(
-              'span',
-              { className: 'wdt-fix-strategy' },
-              strategyLines.map((line, i) => h('span', { key: i, className: 'wdt-fix-step' }, line)),
+              'ol',
+              { className: 'wdt-fix-nodes' },
+              fixNodes.map((node, i) =>
+                h(
+                  'li',
+                  { key: node.id || i, className: 'wdt-fix-node' },
+                  h('span', { className: 'wdt-fix-node-time' }, node.at ? fmtTime(node.at) : ''),
+                  h('span', { className: 'wdt-fix-node-text' }, node.text),
+                ),
+              ),
             ),
           )
         : null,

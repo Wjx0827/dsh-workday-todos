@@ -447,6 +447,89 @@ export function DatePicker({ t, value, onChange, disabled, placeholder }) {
   )
 }
 
+function cleanFixNodes(nodes) {
+  return (Array.isArray(nodes) ? nodes : [])
+    .map((n) => ({ ...(n.id ? { id: n.id } : {}), text: String((n && n.text) || '').trim() }))
+    .filter((n) => n.text)
+}
+
+// Repair-process editor: existing nodes stay editable in place (their timestamp
+// is kept by the store), and the input at the bottom appends new nodes without
+// touching the earlier ones.
+function FixNodesEditor({ t, nodes, onChange, disabled }) {
+  const [draft, setDraft] = useState('')
+  const addDraft = () => {
+    const lines = draft.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+    if (!lines.length) return
+    onChange([...nodes, ...lines.map((text) => ({ text }))])
+    setDraft('')
+  }
+  return h(
+    'div',
+    { className: 'wdt-field wdt-fixnodes-field' },
+    h('span', { className: 'wdt-field-label' }, t('fieldFixNodes')),
+    nodes.length
+      ? h(
+          'div',
+          { className: 'wdt-node-list' },
+          nodes.map((node, i) =>
+            h(
+              'div',
+              { key: node.id || `new-${i}`, className: 'wdt-node-item' },
+              h('span', { className: 'wdt-node-index' }, `${i + 1}.`),
+              h('input', {
+                className: 'wdt-input wdt-node-input',
+                value: node.text,
+                disabled: !!disabled,
+                'aria-label': `${t('fixNodesLabel')} ${i + 1}`,
+                onChange: (e) => onChange(nodes.map((x, j) => (j === i ? { ...x, text: e.target.value } : x))),
+              }),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'wdt-node-remove',
+                  title: t('fixNodeDelete'),
+                  'aria-label': t('fixNodeDelete'),
+                  disabled: !!disabled,
+                  onClick: () => onChange(nodes.filter((_, j) => j !== i)),
+                },
+                h(Icon, { name: 'x', size: 12 }),
+              ),
+            ),
+          ),
+        )
+      : h('div', { className: 'wdt-node-empty' }, t('fixNodeEmpty')),
+    h(
+      'div',
+      { className: 'wdt-node-add' },
+      h('input', {
+        className: 'wdt-input',
+        value: draft,
+        placeholder: t('fixNodePlaceholder'),
+        disabled: !!disabled,
+        onChange: (e) => setDraft(e.target.value),
+        onKeyDown: (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            addDraft()
+          }
+        },
+      }),
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'wdt-btn wdt-btn-ghost wdt-btn-sm',
+          disabled: !!disabled || !draft.trim(),
+          onClick: addDraft,
+        },
+        t('fixNodeAdd'),
+      ),
+    ),
+  )
+}
+
 export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
   const [title, setTitle] = useState(item.title || '')
   const [detail, setDetail] = useState(item.detail || '')
@@ -462,7 +545,7 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
     const link = findBugLink(item.links)
     return link ? link.url : ''
   })
-  const [fixStrategy, setFixStrategy] = useState(item.fixStrategy || '')
+  const [fixNodes, setFixNodes] = useState(() => (Array.isArray(item.fixNodes) ? item.fixNodes.map((n) => ({ id: n.id, text: n.text })) : []))
   const [fixDue, setFixDue] = useState(item.fixDue || '')
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
@@ -504,7 +587,7 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
           project: project.trim(),
           setLinks: mergeBugLink(parseLinks(linksText), bugUrl, t('bugLinkLabel')),
           setTags: withBugTag(parseTags(tagsText)),
-          fixStrategy: fixStrategy.trim(),
+          fixNodes: cleanFixNodes(fixNodes),
           fixDue: fixDue.trim(),
         }
       : {
@@ -517,7 +600,6 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
           branch: branch.trim(),
           setLinks: parseLinks(linksText),
           setTags: parseTags(tagsText),
-          fixStrategy: '',
           fixDue: fixDue.trim(),
         }
     if (note.trim()) patch.note = note.trim()
@@ -550,19 +632,7 @@ export function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
         onChange: (e) => setBugUrl(e.target.value),
       }),
     ),
-    h(
-      'label',
-      { key: 'bug-strategy', className: 'wdt-field' },
-      h('span', { className: 'wdt-field-label' }, t('fieldFixStrategy')),
-      h('textarea', {
-        className: 'wdt-textarea',
-        rows: 2,
-        value: fixStrategy,
-        placeholder: t('fixStrategyPlaceholder'),
-        disabled: !!busy,
-        onChange: (e) => setFixStrategy(e.target.value),
-      }),
-    ),
+    h(FixNodesEditor, { key: 'bug-fixnodes', t, nodes: fixNodes, onChange: setFixNodes, disabled: busy }),
     h(
       'div',
       { key: 'bug-due', className: 'wdt-field' },
@@ -658,7 +728,7 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
   const [linksText, setLinksText] = useState('')
   const [bugMode, setBugMode] = useState(false)
   const [bugUrl, setBugUrl] = useState('')
-  const [fixStrategy, setFixStrategy] = useState('')
+  const [fixNodes, setFixNodes] = useState([])
   const [fixDue, setFixDue] = useState('')
   const [error, setError] = useState('')
   const titleRef = useRef(null)
@@ -691,7 +761,7 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
         project: project.trim(),
         tags: ['bug'],
         links: mergeBugLink([], bugUrl, t('bugLinkLabel')),
-        fixStrategy: fixStrategy.trim(),
+        fixNodes: cleanFixNodes(fixNodes),
         fixDue: fixDue.trim(),
       })
       return
@@ -728,19 +798,7 @@ export function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCan
         onChange: (e) => setBugUrl(e.target.value),
       }),
     ),
-    h(
-      'label',
-      { key: 'bug-strategy', className: 'wdt-field' },
-      h('span', { className: 'wdt-field-label' }, t('fieldFixStrategy')),
-      h('textarea', {
-        className: 'wdt-textarea',
-        rows: 2,
-        value: fixStrategy,
-        placeholder: t('fixStrategyPlaceholder'),
-        disabled: !!busy,
-        onChange: (e) => setFixStrategy(e.target.value),
-      }),
-    ),
+    h(FixNodesEditor, { key: 'bug-fixnodes', t, nodes: fixNodes, onChange: setFixNodes, disabled: busy }),
     h(
       'div',
       { key: 'bug-due', className: 'wdt-field' },

@@ -104,41 +104,103 @@ test('a bug is stored like any other todo: summary title, bug tag, link, default
   assert.deepEqual(fixed.links, [{ label: 'Bug 链接', url: 'https://bug.example/1' }])
 })
 
-test('bug fix strategy and due date are stored, validated, searchable and cleared', () => {
+test('bug repair-process nodes are append-only, timestamped, searchable and editable', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workday-todos-fix-'))
-  const now = () => new Date(2026, 11, 23, 10, 0, 0)
+  let clock = new Date(2026, 11, 23, 10, 0, 0)
+  const now = () => clock
   const store = new TodoStore(path.join(dir, 'data.json'), { now })
   const { results } = store.addItems({
     items: [
       {
         title: '订单导出报错 500',
         tags: ['bug'],
-        fixStrategy: '  先复现 → 改重试逻辑 → 补单测  ',
+        fixNodes: ['先复现问题'],
         fixDue: '2026-12-25',
       },
     ],
   })
   const item = results[0].item
-  assert.equal(item.fixStrategy, '先复现 → 改重试逻辑 → 补单测')
+  assert.equal(item.fixNodes.length, 1)
+  assert.equal(item.fixNodes[0].text, '先复现问题')
+  assert.equal(item.fixNodes[0].at, clock.toISOString())
+  assert.ok(item.fixNodes[0].id)
   assert.equal(item.fixDue, '2026-12-25')
+  assert.equal(item.fixStrategy, undefined)
 
+  // Appending: one node per non-empty line, stamped with the current time, earlier nodes untouched.
+  clock = new Date(2026, 11, 23, 11, 30, 0)
+  const appended = store.updateItem(item.id, { addFixNode: '  调试了重试提示词\n\n增加了重试次数上限  ' })
+  assert.deepEqual(appended.fixNodes.map((n) => n.text), ['先复现问题', '调试了重试提示词', '增加了重试次数上限'])
+  assert.equal(appended.fixNodes[1].at, clock.toISOString())
+  assert.equal(appended.fixNodes[2].at, clock.toISOString())
+  assert.notEqual(appended.fixNodes[1].id, appended.fixNodes[2].id)
+  assert.equal(appended.fixNodes[0].at, new Date(2026, 11, 23, 10, 0, 0).toISOString())
+  assert.equal(appended.fixNodes[0].text, '先复现问题')
+
+  // Other updates never drop the nodes.
+  const due = store.updateItem(item.id, { fixDue: '2026/12/30' })
+  assert.equal(due.fixDue, '2026-12-30')
+  assert.equal(due.fixNodes.length, 3)
+  assert.throws(() => store.updateItem(item.id, { fixDue: '2026-02-31' }), /无效日期/)
+  assert.throws(() => store.updateItem(item.id, { addFixNode: '   ' }), /不能为空/)
+
+  // Full edit from the UI: keep ids/timestamps of existing nodes, stamp new ones, drop blanks, allow removal.
+  clock = new Date(2026, 11, 23, 14, 0, 0)
+  const first = appended.fixNodes[0]
+  const edited = store.updateItem(item.id, {
+    fixNodes: [
+      { id: first.id, text: '先复现问题（已确认）' },
+      { text: '补了单测' },
+      { id: appended.fixNodes[2].id, text: '   ' },
+    ],
+  })
+  assert.equal(edited.fixNodes.length, 2)
+  assert.equal(edited.fixNodes[0].id, first.id)
+  assert.equal(edited.fixNodes[0].at, first.at)
+  assert.equal(edited.fixNodes[0].text, '先复现问题（已确认）')
+  assert.equal(edited.fixNodes[1].text, '补了单测')
+  assert.equal(edited.fixNodes[1].at, clock.toISOString())
+  assert.notEqual(edited.fixNodes[1].id, first.id)
+
+  // Reload from disk and search by node text.
   const reloaded = new TodoStore(path.join(dir, 'data.json'), { now })
-  assert.equal(reloaded.data.items[0].fixDue, '2026-12-25')
-  assert.equal(reloaded.data.items[0].fixStrategy, '先复现 → 改重试逻辑 → 补单测')
-  assert.equal(reloaded.query({ keyword: '重试' }).items.length, 1)
-  assert.equal(reloaded.query({ keyword: '2026-12-25' }).items.length, 1)
+  assert.equal(reloaded.data.items[0].fixDue, '2026-12-30')
+  assert.deepEqual(reloaded.data.items[0].fixNodes.map((n) => n.text), ['先复现问题（已确认）', '补了单测'])
+  assert.equal(reloaded.query({ keyword: '单测' }).items.length, 1)
+  assert.equal(reloaded.query({ keyword: '2026-12-30' }).items.length, 1)
 
-  const updated = reloaded.updateItem(item.id, { fixDue: '2026/12/30', fixStrategy: '' })
-  assert.equal(updated.fixDue, '2026-12-30')
-  assert.equal(updated.fixStrategy, '')
-  assert.throws(() => reloaded.updateItem(item.id, { fixDue: '2026-02-31' }), /无效日期/)
+  // Clearing removes all nodes; fixDue helpers unchanged.
+  const cleared = reloaded.updateItem(item.id, { fixNodes: [] })
+  assert.deepEqual(cleared.fixNodes, [])
   assert.equal(reloaded.updateItem(item.id, { fixDue: '' }).fixDue, '')
   assert.equal(reloaded.updateItem(item.id, { fixDue: 'tomorrow' }).fixDue, '2026-12-24')
 
   // A plain todo may carry a planned date without any bug fields.
   const plain = reloaded.addItems({ items: [{ title: '写接口文档', fixDue: '2026-12-26' }] }).results[0].item
   assert.equal(plain.fixDue, '2026-12-26')
-  assert.equal(plain.fixStrategy, '')
+  assert.deepEqual(plain.fixNodes, [])
+})
+
+test('legacy fixStrategy data is migrated into repair-process nodes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workday-todos-legacy-'))
+  const file = path.join(dir, 'data.json')
+  fs.writeFileSync(file, JSON.stringify({
+    items: [{
+      id: 't_legacy1', date: '2026-12-21', title: '老 Bug', detail: '', fixStrategy: '1. 复现问题\n2. 定位原因', fixDue: '2026-12-25',
+      status: 'doing', progress: 30, priority: 'medium', tags: ['bug'], links: [], createdAt: '2026-12-21T01:00:00.000Z', updatedAt: '2026-12-22T02:00:00.000Z', history: [],
+    }],
+  }))
+  const store = new TodoStore(file, { now: () => new Date(2026, 11, 23, 10, 0, 0) })
+  const item = store.data.items[0]
+  assert.equal(item.fixStrategy, undefined)
+  assert.deepEqual(item.fixNodes.map((n) => n.text), ['1. 复现问题', '2. 定位原因'])
+  assert.equal(item.fixNodes[0].at, '2026-12-22T02:00:00.000Z')
+  assert.equal(store.query({ date: '2026-12-21', keyword: '定位原因' }).items.length, 1)
+  // Next write persists the migrated shape.
+  store.updateItem(item.id, { addFixNode: '补了单测' })
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(raw.items[0].fixStrategy, undefined)
+  assert.deepEqual(raw.items[0].fixNodes.map((n) => n.text), ['1. 复现问题', '2. 定位原因', '补了单测'])
 })
 
 test('date picker helpers validate dates and find next weekday', () => {

@@ -133,7 +133,7 @@ function buildTodayContext(store) {
       }
       if (overdue.length > 15) lines.push(`- …另有 ${overdue.length - 15} 项（可用 todo_day 查看）`)
     }
-    lines.push('使用提示：用户提到某事项的进展/完成/延期时，先在本清单核对是否有对应事项；有则用 todo_update（按 id）更新进度、状态或备注，不要用 todo_add 重复新建。todo_carry_over 可把逾期未完成事项结转到今天。已删除的事项在回收站，可用 todo_restore 恢复。')
+    lines.push('使用提示：用户提到某事项的进展/完成/延期时，先在本清单核对是否有对应事项；有则用 todo_update（按 id）更新进度、状态或备注，不要用 todo_add 重复新建。Bug 修复过程中每完成一步，用 todo_update 的 addFixNode 追加一条修复过程节点（只追加不覆盖已有节点）。todo_carry_over 可把逾期未完成事项结转到今天。已删除的事项在回收站，可用 todo_restore 恢复。')
     return lines.join('\n')
   } catch {
     return ''
@@ -151,7 +151,7 @@ function buildTools(deps) {
       'project 与 branch 默认从当前会话工作区自动探测（无需向用户追问分支）；用户明确说了分支或项目时以用户为准。' +
       'pinned=true 可把事项置顶（置顶事项固定显示在当天列表最前）。' +
       '同一日期下标题相同的待办会合并更新而不是重复新增。返回每个事项的 id，后续更新、查询会用到。' +
-      '记录 Bug 时：标题写简要情况，链接放入 links（label 为“Bug 链接”），标签加 "bug"，不需要填写进度、详情或分支；用户提到修复策略或预计修复时间时分别填入 fixStrategy、fixDue（YYYY-MM-DD，只填日期）。修复策略 fixStrategy 填的是修复过程中的大步骤（每行一步，如“1. 复现问题\\n2. 定位原因\\n3. 修复并自测\\n4. 提交代码\\n5. 验证关闭”），不是技术实现方案；之后修复推进时用 todo_update 更新进度，或补记已完成的大步骤即可。' +
+      '记录 Bug 时：标题写简要情况，链接放入 links（label 为“Bug 链接”），标签加 "bug"，不需要填写进度、详情或分支；用户提到预计修复时间时填入 fixDue（YYYY-MM-DD，只填日期）。修复过程不是预先写的计划，而是在修复过程中每完成一步就用 todo_update 的 addFixNode 追加一条节点（如“调试了 XXX 提示词”“增加了 XXX 代码兼容”），节点带时间、只追加不覆盖。' +
       '注意：如果用户是在汇报已有事项的进展/完成情况，请优先按今日待办上下文里的 id 用 todo_update 更新已有事项，不要用 todo_add 重复新建；若自动注入已关闭或不确定是否已有事项，先 todo_query 核对，避免重复新建；只有确实的新事项才用本工具。',
     parameters: {
       type: 'object',
@@ -172,7 +172,6 @@ function buildTools(deps) {
               progress: { type: 'number', description: '完成度 0-100。100 自动视为 done，1-99 自动视为 doing，0 视为 todo；只说状态不说进度时可省略' },
               priority: { type: 'string', enum: ['high', 'medium', 'low'], description: '优先级：high 高 / medium 中 / low 低。默认 medium' },
               pinned: { type: 'boolean', description: '是否置顶（置顶事项固定显示在当天列表最前）' },
-              fixStrategy: { type: 'string', description: 'Bug 修复策略（仅 Bug 单，选填）：修复过程中的大步骤，每行一步，例如“1. 复现问题\\n2. 定位原因\\n3. 修复并自测\\n4. 提交代码\\n5. 验证关闭”；不是技术实现方案；用户没说就留空，不要编造' },
               fixDue: { type: 'string', description: '预计修复日期（Bug 单，选填，YYYY-MM-DD，只填日期）；普通事项可作为计划完成日期' },
               project: { type: 'string', description: '项目名，默认取当前工作区/仓库目录名' },
               branch: { type: 'string', description: 'Git 分支名，默认自动探测当前工作区分支' },
@@ -205,7 +204,8 @@ function buildTools(deps) {
   const updateTool = {
     name: 'todo_update',
     description:
-      '更新已记录的工作待办事项：推进完成度或改变状态（例如“完成了”“到 80% 了”“先不做了”）、置顶/取消置顶（pinned: true/false）、补充详情、文档链接、分支、标签、修复策略或修复时间，或追加一条进度说明。' +
+      '更新已记录的工作待办事项：推进完成度或改变状态（例如“完成了”“到 80% 了”“先不做了”）、置顶/取消置顶（pinned: true/false）、补充详情、文档链接、分支、标签、修复时间，或追加一条进度说明。' +
+      'Bug 修复过程中：每完成一个关键节点（如“调试了 XXX 提示词”“增加了 XXX 代码兼容”）就用 addFixNode 追加一条修复过程节点；用户口述“记一下：xxx”时也用 addFixNode 追加。addFixNode 只追加、不覆盖已有节点，节点自动带上当前时间；内容写实际做了什么，不是修复计划或技术方案。' +
       '用 id 精确定位事项（id 来自 todo_add / todo_query / todo_day 的输出）；若没有 id，可传 date + title 精确匹配。' +
       '每次进度或状态变化都会自动写入进度历史；note 会作为本次变化说明一并保存。只传需要修改的字段即可。' +
       '记录进展前如不确定是否已有事项，先 todo_query 核对，避免重复新建或更新错事项。',
@@ -220,7 +220,7 @@ function buildTools(deps) {
         progress: { type: 'number', description: '新的完成度 0-100；100 自动变为 done，1-99 为 doing，0 为 todo' },
         priority: { type: 'string', enum: ['high', 'medium', 'low'], description: '优先级' },
         pinned: { type: 'boolean', description: '是否置顶：true 置顶（固定在当天列表最前），false 取消置顶' },
-        fixStrategy: { type: 'string', description: 'Bug 修复策略（覆盖原值，传空字符串可清空）：修复过程中的大步骤，每行一步（如 1. 复现问题 2. 定位原因 3. 修复并自测 4. 提交代码 5. 验证关闭）；仅当用户提到或修改修复策略时传' },
+        addFixNode: { type: 'string', description: '追加修复过程节点（Bug 单）：写修复过程中实际完成的一步，例如“调试了 XXX 提示词”“增加了 XXX 代码兼容”；每完成一个关键节点或用户口述“记一下：xxx”时调用；只追加不覆盖已有节点，可传多行（每行一条）；不要写修复计划或技术方案' },
         fixDue: { type: 'string', description: '预计修复日期（YYYY-MM-DD，只填日期；普通事项为计划完成日期；传空字符串可清空）' },
         project: { type: 'string', description: '项目名' },
         branch: { type: 'string', description: 'Git 分支名' },
@@ -238,9 +238,10 @@ function buildTools(deps) {
       store.refresh()
       let id = cleanText(a.id)
       const patch = {}
-      for (const k of ['detail', 'priority', 'pinned', 'fixStrategy', 'fixDue', 'project', 'branch', 'workspace', 'status', 'progress', 'note', 'addLinks', 'addTags', 'removeTags', 'setLinks', 'setTags']) {
+      for (const k of ['detail', 'priority', 'pinned', 'addFixNode', 'fixDue', 'project', 'branch', 'workspace', 'status', 'progress', 'note', 'addLinks', 'addTags', 'removeTags', 'setLinks', 'setTags']) {
         if (a[k] !== undefined) patch[k] = a[k]
       }
+      if (a.fixStrategy !== undefined && a.addFixNode === undefined) patch.addFixNode = a.fixStrategy
       if (a.links !== undefined) patch.addLinks = a.links
       if (a.tags !== undefined) patch.addTags = a.tags
       if (!id) {

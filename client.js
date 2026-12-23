@@ -126,8 +126,11 @@ var DICT = {
     bugLinkLabel: "Bug 链接",
     bugBadge: "Bug",
     bugBadgeTitle: "Bug 事项",
-    fieldFixStrategy: "修复策略（修复大步骤，可选）",
-    fixStrategyPlaceholder: "按修复过程的大步骤填写，每行一步，例如：\n1. 复现问题\n2. 定位原因\n3. 修复并自测\n4. 提交代码\n5. 验证关闭",
+    fieldFixNodes: "修复过程（可选，逐条记录实际完成的修复节点）",
+    fixNodePlaceholder: "例如：调试了 XXX 提示词 / 增加了 XXX 代码兼容",
+    fixNodeAdd: "添加节点",
+    fixNodeEmpty: "暂无修复节点，在下方输入实际完成的步骤后点“添加节点”",
+    fixNodeDelete: "删除此节点",
     fieldFixDue: "预计修复时间（可选，只填日期）",
     fieldPlanDue: "计划完成时间（可选，只填日期）",
     pickDate: "选择日期",
@@ -138,7 +141,7 @@ var DICT = {
     dateApply: "确定",
     dateManualPlaceholder: "或输入 YYYY-MM-DD",
     dateInvalid: "日期格式应为 YYYY-MM-DD",
-    fixStrategyLabel: "修复策略",
+    fixNodesLabel: "修复过程",
     fixDueLabel: "修复时间",
     planDueLabel: "计划完成",
     fixOverdue: "已逾期",
@@ -345,8 +348,11 @@ var DICT = {
     bugLinkLabel: "Bug link",
     bugBadge: "Bug",
     bugBadgeTitle: "Bug item",
-    fieldFixStrategy: "Fix strategy (major steps, optional)",
-    fixStrategyPlaceholder: "Major steps of the fix, one per line, e.g.:\n1. Reproduce the issue\n2. Find the root cause\n3. Fix and self-test\n4. Submit code\n5. Verify and close",
+    fieldFixNodes: "Repair process (optional, one node per actual step completed)",
+    fixNodePlaceholder: "e.g. debugged the XXX prompt / added XXX code compatibility",
+    fixNodeAdd: "Add node",
+    fixNodeEmpty: 'No repair nodes yet — type a step below and click "Add node"',
+    fixNodeDelete: "Delete this node",
     fieldFixDue: "Expected fix date (optional, date only)",
     fieldPlanDue: "Planned completion date (optional, date only)",
     pickDate: "Pick a date",
@@ -357,7 +363,7 @@ var DICT = {
     dateApply: "OK",
     dateManualPlaceholder: "or type YYYY-MM-DD",
     dateInvalid: "Use the YYYY-MM-DD format",
-    fixStrategyLabel: "Fix strategy",
+    fixNodesLabel: "Repair process",
     fixDueLabel: "Fix date",
     planDueLabel: "Planned",
     fixOverdue: "Overdue",
@@ -717,6 +723,19 @@ var CSS = [
   ".wdt-fix-label{flex:none;font-weight:600;color:var(--dsw-alias-label-primary,#1f2328)}",
   ".wdt-fix-strategy{display:flex;flex-direction:column;gap:1px;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;min-width:0}",
   ".wdt-fix-step{display:block}",
+  ".wdt-fix-nodes{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none;min-width:0;flex:1}",
+  ".wdt-fix-node{display:flex;align-items:baseline;gap:8px;min-width:0}",
+  ".wdt-fix-node-time{flex:none;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8b93a1);font-variant-numeric:tabular-nums}",
+  ".wdt-fix-node-text{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}",
+  ".wdt-node-list{display:flex;flex-direction:column;gap:4px}",
+  ".wdt-node-item{display:flex;align-items:center;gap:4px;min-width:0}",
+  ".wdt-node-index{flex:none;min-width:16px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8b93a1);font-variant-numeric:tabular-nums}",
+  ".wdt-node-input{flex:1;min-width:0;height:28px;font-size:12.5px}",
+  ".wdt-node-remove{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-tertiary,#8b93a1);cursor:pointer}",
+  ".wdt-node-remove:hover:not(:disabled){color:var(--dsw-alias-state-error-primary,#d93025);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d93025) 9%,transparent)}",
+  ".wdt-node-add{display:flex;align-items:center;gap:4px;min-width:0}",
+  ".wdt-node-add>.wdt-input{flex:1;min-width:0;height:28px;font-size:12.5px}",
+  ".wdt-node-empty{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
   ".wdt-fix-due{font-variant-numeric:tabular-nums}",
   ".wdt-fix-due-row.is-overdue{color:var(--dsw-alias-state-error-primary,#d93025)}",
   ".wdt-fix-due-row.is-overdue .wdt-fix-label,.wdt-fix-due-row.is-overdue>svg{color:var(--dsw-alias-state-error-primary,#d93025)}",
@@ -1005,7 +1024,8 @@ function sortForDisplay(list, byDateDesc) {
 function haystack(it) {
   const tags = Array.isArray(it.tags) ? it.tags.join(" ") : "";
   const links = Array.isArray(it.links) ? it.links.map((l) => `${l.label || ""} ${l.url || ""}`).join(" ") : "";
-  return [it.title || "", it.detail || "", it.fixStrategy || "", it.fixDue || "", it.project || "", it.branch || "", tags, links, it.date || ""].join(" ").toLowerCase();
+  const fixNodes = Array.isArray(it.fixNodes) ? it.fixNodes.map((n) => n && n.text || "").join(" ") : "";
+  return [it.title || "", it.detail || "", fixNodes, it.fixDue || "", it.project || "", it.branch || "", tags, links, it.date || ""].join(" ").toLowerCase();
 }
 function parseTags(text) {
   const out = [];
@@ -1571,6 +1591,80 @@ function DatePicker({ t, value, onChange, disabled, placeholder }) {
     pop
   );
 }
+function cleanFixNodes(nodes) {
+  return (Array.isArray(nodes) ? nodes : []).map((n) => ({ ...n.id ? { id: n.id } : {}, text: String(n && n.text || "").trim() })).filter((n) => n.text);
+}
+function FixNodesEditor({ t, nodes, onChange, disabled }) {
+  const [draft, setDraft] = useState("");
+  const addDraft = () => {
+    const lines = draft.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (!lines.length) return;
+    onChange([...nodes, ...lines.map((text) => ({ text }))]);
+    setDraft("");
+  };
+  return h(
+    "div",
+    { className: "wdt-field wdt-fixnodes-field" },
+    h("span", { className: "wdt-field-label" }, t("fieldFixNodes")),
+    nodes.length ? h(
+      "div",
+      { className: "wdt-node-list" },
+      nodes.map(
+        (node, i) => h(
+          "div",
+          { key: node.id || `new-${i}`, className: "wdt-node-item" },
+          h("span", { className: "wdt-node-index" }, `${i + 1}.`),
+          h("input", {
+            className: "wdt-input wdt-node-input",
+            value: node.text,
+            disabled: !!disabled,
+            "aria-label": `${t("fixNodesLabel")} ${i + 1}`,
+            onChange: (e) => onChange(nodes.map((x, j) => j === i ? { ...x, text: e.target.value } : x))
+          }),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "wdt-node-remove",
+              title: t("fixNodeDelete"),
+              "aria-label": t("fixNodeDelete"),
+              disabled: !!disabled,
+              onClick: () => onChange(nodes.filter((_, j) => j !== i))
+            },
+            h(Icon, { name: "x", size: 12 })
+          )
+        )
+      )
+    ) : h("div", { className: "wdt-node-empty" }, t("fixNodeEmpty")),
+    h(
+      "div",
+      { className: "wdt-node-add" },
+      h("input", {
+        className: "wdt-input",
+        value: draft,
+        placeholder: t("fixNodePlaceholder"),
+        disabled: !!disabled,
+        onChange: (e) => setDraft(e.target.value),
+        onKeyDown: (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            addDraft();
+          }
+        }
+      }),
+      h(
+        "button",
+        {
+          type: "button",
+          className: "wdt-btn wdt-btn-ghost wdt-btn-sm",
+          disabled: !!disabled || !draft.trim(),
+          onClick: addDraft
+        },
+        t("fixNodeAdd")
+      )
+    )
+  );
+}
 function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
   const [title, setTitle] = useState(item.title || "");
   const [detail, setDetail] = useState(item.detail || "");
@@ -1586,7 +1680,7 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
     const link = findBugLink(item.links);
     return link ? link.url : "";
   });
-  const [fixStrategy, setFixStrategy] = useState(item.fixStrategy || "");
+  const [fixNodes, setFixNodes] = useState(() => Array.isArray(item.fixNodes) ? item.fixNodes.map((n) => ({ id: n.id, text: n.text })) : []);
   const [fixDue, setFixDue] = useState(item.fixDue || "");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -1626,7 +1720,7 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       project: project.trim(),
       setLinks: mergeBugLink(parseLinks(linksText), bugUrl, t("bugLinkLabel")),
       setTags: withBugTag(parseTags(tagsText)),
-      fixStrategy: fixStrategy.trim(),
+      fixNodes: cleanFixNodes(fixNodes),
       fixDue: fixDue.trim()
     } : {
       title: cleanTitle,
@@ -1638,7 +1732,6 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
       branch: branch.trim(),
       setLinks: parseLinks(linksText),
       setTags: parseTags(tagsText),
-      fixStrategy: "",
       fixDue: fixDue.trim()
     };
     if (note.trim()) patch.note = note.trim();
@@ -1670,19 +1763,7 @@ function TodoEditForm({ t, item, projects, busy, onSave, onCancel }) {
         onChange: (e) => setBugUrl(e.target.value)
       })
     ),
-    h(
-      "label",
-      { key: "bug-strategy", className: "wdt-field" },
-      h("span", { className: "wdt-field-label" }, t("fieldFixStrategy")),
-      h("textarea", {
-        className: "wdt-textarea",
-        rows: 2,
-        value: fixStrategy,
-        placeholder: t("fixStrategyPlaceholder"),
-        disabled: !!busy,
-        onChange: (e) => setFixStrategy(e.target.value)
-      })
-    ),
+    h(FixNodesEditor, { key: "bug-fixnodes", t, nodes: fixNodes, onChange: setFixNodes, disabled: busy }),
     h(
       "div",
       { key: "bug-due", className: "wdt-field" },
@@ -1777,7 +1858,7 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
   const [linksText, setLinksText] = useState("");
   const [bugMode, setBugMode] = useState(false);
   const [bugUrl, setBugUrl] = useState("");
-  const [fixStrategy, setFixStrategy] = useState("");
+  const [fixNodes, setFixNodes] = useState([]);
   const [fixDue, setFixDue] = useState("");
   const [error, setError] = useState("");
   const titleRef = useRef(null);
@@ -1810,7 +1891,7 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
         project: project.trim(),
         tags: ["bug"],
         links: mergeBugLink([], bugUrl, t("bugLinkLabel")),
-        fixStrategy: fixStrategy.trim(),
+        fixNodes: cleanFixNodes(fixNodes),
         fixDue: fixDue.trim()
       });
       return;
@@ -1847,19 +1928,7 @@ function TodoAddForm({ t, date, busy, defaults, projects, onSubmit, onCancel }) 
         onChange: (e) => setBugUrl(e.target.value)
       })
     ),
-    h(
-      "label",
-      { key: "bug-strategy", className: "wdt-field" },
-      h("span", { className: "wdt-field-label" }, t("fieldFixStrategy")),
-      h("textarea", {
-        className: "wdt-textarea",
-        rows: 2,
-        value: fixStrategy,
-        placeholder: t("fixStrategyPlaceholder"),
-        disabled: !!busy,
-        onChange: (e) => setFixStrategy(e.target.value)
-      })
-    ),
+    h(FixNodesEditor, { key: "bug-fixnodes", t, nodes: fixNodes, onChange: setFixNodes, disabled: busy }),
     h(
       "div",
       { key: "bug-due", className: "wdt-field" },
@@ -1998,7 +2067,7 @@ function TodoCard({
   const bug = isBugItem(item);
   const fixDue = typeof item.fixDue === "string" ? item.fixDue.trim() : "";
   const fixOverdue = !!fixDue && !done && fixDue < todayStr();
-  const strategyLines = typeof item.fixStrategy === "string" ? item.fixStrategy.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
+  const fixNodes = Array.isArray(item.fixNodes) ? item.fixNodes.filter((n) => n && typeof n.text === "string" && n.text.trim()) : [];
   const statusLabel = (s) => t(s === "done" ? "statusDone" : s === "doing" ? "statusDoing" : "statusTodo");
   const metaChips = [];
   if (showDate) {
@@ -2148,14 +2217,21 @@ function TodoCard({
         metaChips
       ),
       item.detail ? h("p", { className: "wdt-card-detail" }, item.detail) : null,
-      strategyLines.length ? h(
+      fixNodes.length ? h(
         "div",
-        { className: "wdt-fix-row wdt-fix-strategy-row" },
-        h("span", { className: "wdt-fix-label" }, t("fixStrategyLabel")),
+        { className: "wdt-fix-row wdt-fix-nodes-row" },
+        h("span", { className: "wdt-fix-label" }, t("fixNodesLabel")),
         h(
-          "span",
-          { className: "wdt-fix-strategy" },
-          strategyLines.map((line, i) => h("span", { key: i, className: "wdt-fix-step" }, line))
+          "ol",
+          { className: "wdt-fix-nodes" },
+          fixNodes.map(
+            (node, i) => h(
+              "li",
+              { key: node.id || i, className: "wdt-fix-node" },
+              h("span", { className: "wdt-fix-node-time" }, node.at ? fmtTime(node.at) : ""),
+              h("span", { className: "wdt-fix-node-text" }, node.text)
+            )
+          )
         )
       ) : null,
       fixDue ? h(
