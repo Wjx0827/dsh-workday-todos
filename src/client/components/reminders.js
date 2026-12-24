@@ -1,6 +1,6 @@
 import { EMPTY_ARR } from '../constants.js'
 import { tf } from '../i18n.js'
-import { weekdayShort, computeStats, postponeTargetDate } from '../utils.js'
+import { weekdayShort, computeStats, postponeTargetDate, overdueCarryTarget, sortForDisplay } from '../utils.js'
 import { apiState, apiOp } from '../api.js'
 import { Icon } from '../icons.js'
 import { requestOpenReport } from '../reportBus.js'
@@ -9,7 +9,7 @@ import { React, h, useState, useEffect, useRef, useCallback } from '../react.js'
 
 export const SNOOZE_CHOICES = [10, 30, 60]
 
-export function ReminderDialog({ t, reminder, items, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence }) {
+export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence }) {
   const [customMin, setCustomMin] = useState('15')
   const customValue = Number(customMin)
   const customValid = customMin !== '' && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440
@@ -28,6 +28,11 @@ export function ReminderDialog({ t, reminder, items, report, busy, onAck, onGoTo
   // (a stale catch-up reminder never moves items into the past).
   const postponeTarget = postponeTargetDate(kind, reminder.date)
   const postponeTitle = postponeTarget ? tf(t, 'quickPostponeTitle', { date: postponeTarget.slice(5), weekday: weekdayShort(t, postponeTarget) }) : ''
+  // Unfinished items from earlier days: shown in the same dialog so they can
+  // be updated or carried over into the current day's list right away.
+  const overdueList = isWeekly ? EMPTY_ARR : sortForDisplay(Array.isArray(overdue) ? overdue : reminder.overdue || EMPTY_ARR, true)
+  const overdueTarget = overdueCarryTarget(reminder.date)
+  const overdueTitle = overdueTarget ? tf(t, 'quickPostponeTitle', { date: overdueTarget.slice(5), weekday: weekdayShort(t, overdueTarget) }) : ''
   const body = []
   if (isWeekly) {
     body.push(
@@ -73,6 +78,31 @@ export function ReminderDialog({ t, reminder, items, report, busy, onAck, onGoTo
           ),
         ),
       )
+    if (overdueList.length) {
+      body.push(
+        h(
+          'div',
+          { key: 'overdue', className: 'wdt-rem-overdue' },
+          h('div', { className: 'wdt-rem-overdue-head' }, h('span', { className: 'wdt-rem-overdue-title' }, tf(t, 'overdueTitle', { n: overdueList.length })), h('span', { className: 'wdt-rem-note' }, t('reminderOverdueHint'))),
+          h(
+            'div',
+            { className: 'wdt-rem-list' },
+            overdueList.map((it) =>
+              h(ReminderItemRow, {
+                key: 'overdue-' + it.id,
+                t,
+                item: it,
+                busy,
+                showDate: true,
+                onQuickUpdate,
+                onPostpone: overdueTarget && typeof onPostpone === 'function' ? (id) => onPostpone(id, overdueTarget) : null,
+                postponeTitle: overdueTitle,
+              }),
+            ),
+          ),
+        ),
+      )
+    }
     if (reminder.note) body.push(h('p', { key: 'note', className: 'wdt-rem-note' }, t('noteLabel') + '：' + reminder.note))
   }
   const foot = [
@@ -239,10 +269,12 @@ export function ReminderHost({ t, onOpenPanel }) {
       try {
         if (typeof Notification === 'undefined' || Notification.permission !== 'granted') continue
         const title = r.kind === 'morning' ? t('reminderMorningTitle') : r.kind === 'evening' ? t('reminderEveningTitle') : t('reminderWeeklyTitle')
+        const overdueCount = Array.isArray(r.overdue) ? r.overdue.length : 0
         const body =
           r.kind === 'weekly'
             ? `${r.weekStart} ~ ${r.weekEnd}`
-            : `${r.date} · ${tf(t, 'reminderWeekStats', { total: r.stats ? r.stats.total : 0, done: r.stats ? r.stats.done : 0, progress: r.stats ? r.stats.progress : 0 })}`
+            : `${r.date} · ${tf(t, 'reminderWeekStats', { total: r.stats ? r.stats.total : 0, done: r.stats ? r.stats.done : 0, progress: r.stats ? r.stats.progress : 0 })}` +
+              (overdueCount ? ` · ${tf(t, 'overdueBanner', { n: overdueCount })}` : '')
         new Notification(title, { body, tag: r.key })
       } catch {
         /* notifications are best-effort */
@@ -341,7 +373,10 @@ export function ReminderHost({ t, onOpenPanel }) {
   if (!reminder && !toast) return null
   const allItems = data && Array.isArray(data.items) ? data.items : EMPTY_ARR
   const liveItems = reminder && reminder.kind !== 'weekly' ? allItems.filter((it) => it.date === reminder.date) : EMPTY_ARR
+  const liveOverdue =
+    reminder && reminder.kind !== 'weekly' ? sortForDisplay(allItems.filter((it) => it.date < reminder.date && it.status !== 'done'), true) : EMPTY_ARR
   const liveItemsOrNull = data && Array.isArray(data.items) ? liveItems : null
+  const liveOverdueOrNull = data && Array.isArray(data.items) ? liveOverdue : null
   const report = reminder && reminder.kind === 'weekly' && data && data.reports ? data.reports[reminder.weekStart] : null
 
   return h(
@@ -353,6 +388,7 @@ export function ReminderHost({ t, onOpenPanel }) {
           t,
           reminder,
           items: liveItemsOrNull,
+          overdue: liveOverdueOrNull,
           report,
           busy,
           onAck: ack,

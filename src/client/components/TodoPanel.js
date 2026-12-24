@@ -22,7 +22,7 @@ export function TodoPanel({ t }) {
   const [editingId, setEditingId] = useState(null)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState(null)
-  const [showOverdue, setShowOverdue] = useState(false)
+  const [showOverdue, setShowOverdue] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
   const [showReport, setShowReport] = useState(false)
   const [reportWeek, setReportWeek] = useState('this')

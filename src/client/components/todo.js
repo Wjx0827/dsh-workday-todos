@@ -377,7 +377,7 @@ export function NoteBox({ t, date, value, onSave }) {
 // -----------------------------------------------------------------------
 // Reminder / settings / weekly report dialogs
 // -----------------------------------------------------------------------
-export function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle }) {
+export function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle, showDate }) {
   const [progress, setProgress] = useState(item.progress)
   const [note, setNote] = useState('')
   useEffect(() => {
@@ -402,6 +402,9 @@ export function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, post
     h(
       'div',
       { className: 'wdt-rem-item-top' },
+      showDate && item.date
+        ? h('span', { className: 'wdt-rem-item-date', title: item.date }, h(Icon, { name: 'calendar', size: 11 }), h('span', null, `${item.date} ${weekdayShort(t, item.date)}`))
+        : null,
       h('span', { className: 'wdt-rem-item-title' }, item.title),
       h('span', { className: 'wdt-badge wdt-status-' + item.status }, t(statusKey)),
     ),

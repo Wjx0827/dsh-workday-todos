@@ -239,6 +239,7 @@ var DICT = {
     reminderPostponed: "已顺延到 {date}",
     reminderPostponeDuplicate: "目标日期已有同名事项，未顺延",
     reminderPostponeFailed: "没有可顺延的事项",
+    reminderOverdueHint: "可更新进度，或点「顺延」并入当天待办",
     reportTitle: "工作周报",
     reportThisWeek: "本周",
     reportLastWeek: "上周",
@@ -461,6 +462,7 @@ var DICT = {
     reminderPostponed: "Postponed to {date}",
     reminderPostponeDuplicate: "Same title already exists on that date — not postponed",
     reminderPostponeFailed: "Nothing to postpone",
+    reminderOverdueHint: "Update progress, or postpone an item into the day’s list",
     reportTitle: "Weekly report",
     reportThisWeek: "This week",
     reportLastWeek: "Last week",
@@ -864,7 +866,11 @@ var CSS = [
   ".wdt-rem-item{display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#d8dbe0);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.04))}",
   ".wdt-rem-item-top{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}",
   ".wdt-rem-item-title{flex:1;min-width:140px;font-size:13.5px;line-height:20px;font-weight:600;word-break:break-word}",
+  ".wdt-rem-item-date{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:11px;line-height:20px;color:var(--dsw-alias-label-tertiary,#8b93a1);font-variant-numeric:tabular-nums}",
   ".wdt-rem-item-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px}",
+  ".wdt-rem-overdue{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:.5px dashed var(--dsw-alias-border-l3,#d8dbe0)}",
+  ".wdt-rem-overdue-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}",
+  ".wdt-rem-overdue-title{font-size:12.5px;line-height:18px;font-weight:650;color:var(--dsw-alias-state-warn-primary,#b45309)}",
   ".wdt-rem-quick{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
   ".wdt-rem-quick .wdt-range{flex:1;min-width:90px}",
   ".wdt-rem-quick-val{flex:none;width:38px;text-align:right;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}",
@@ -1100,6 +1106,10 @@ function postponeTargetDate(kind, reminderDate, today = todayStr()) {
   if (kind !== "evening" || !reminderDate) return "";
   const next = addDays(reminderDate, 1);
   return next < today ? today : next;
+}
+function overdueCarryTarget(reminderDate, today = todayStr()) {
+  if (!reminderDate) return "";
+  return reminderDate < today ? today : reminderDate;
 }
 var NO_PROJECT = "\0none";
 function projectValueOf(item) {
@@ -2365,7 +2375,7 @@ function NoteBox({ t, date, value, onSave }) {
     })
   );
 }
-function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle }) {
+function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle, showDate }) {
   const [progress, setProgress] = useState(item.progress);
   const [note, setNote] = useState("");
   useEffect(() => {
@@ -2390,6 +2400,7 @@ function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTit
     h(
       "div",
       { className: "wdt-rem-item-top" },
+      showDate && item.date ? h("span", { className: "wdt-rem-item-date", title: item.date }, h(Icon, { name: "calendar", size: 11 }), h("span", null, `${item.date} ${weekdayShort(t, item.date)}`)) : null,
       h("span", { className: "wdt-rem-item-title" }, item.title),
       h("span", { className: "wdt-badge wdt-status-" + item.status }, t(statusKey))
     ),
@@ -2432,7 +2443,7 @@ function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTit
 
 // src/client/components/reminders.js
 var SNOOZE_CHOICES = [10, 30, 60];
-function ReminderDialog({ t, reminder, items, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence }) {
+function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence }) {
   const [customMin, setCustomMin] = useState("15");
   const customValue = Number(customMin);
   const customValid = customMin !== "" && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440;
@@ -2446,6 +2457,9 @@ function ReminderDialog({ t, reminder, items, report, busy, onAck, onGoToday, on
   const openLeft = stats.total - stats.done;
   const postponeTarget = postponeTargetDate(kind, reminder.date);
   const postponeTitle = postponeTarget ? tf(t, "quickPostponeTitle", { date: postponeTarget.slice(5), weekday: weekdayShort(t, postponeTarget) }) : "";
+  const overdueList = isWeekly ? EMPTY_ARR : sortForDisplay(Array.isArray(overdue) ? overdue : reminder.overdue || EMPTY_ARR, true);
+  const overdueTarget = overdueCarryTarget(reminder.date);
+  const overdueTitle = overdueTarget ? tf(t, "quickPostponeTitle", { date: overdueTarget.slice(5), weekday: weekdayShort(t, overdueTarget) }) : "";
   const body = [];
   if (isWeekly) {
     body.push(
@@ -2491,6 +2505,31 @@ function ReminderDialog({ t, reminder, items, report, busy, onAck, onGoToday, on
           )
         )
       );
+    if (overdueList.length) {
+      body.push(
+        h(
+          "div",
+          { key: "overdue", className: "wdt-rem-overdue" },
+          h("div", { className: "wdt-rem-overdue-head" }, h("span", { className: "wdt-rem-overdue-title" }, tf(t, "overdueTitle", { n: overdueList.length })), h("span", { className: "wdt-rem-note" }, t("reminderOverdueHint"))),
+          h(
+            "div",
+            { className: "wdt-rem-list" },
+            overdueList.map(
+              (it) => h(ReminderItemRow, {
+                key: "overdue-" + it.id,
+                t,
+                item: it,
+                busy,
+                showDate: true,
+                onQuickUpdate,
+                onPostpone: overdueTarget && typeof onPostpone === "function" ? (id) => onPostpone(id, overdueTarget) : null,
+                postponeTitle: overdueTitle
+              })
+            )
+          )
+        )
+      );
+    }
     if (reminder.note) body.push(h("p", { key: "note", className: "wdt-rem-note" }, t("noteLabel") + "：" + reminder.note));
   }
   const foot = [
@@ -2647,7 +2686,8 @@ function ReminderHost({ t, onOpenPanel }) {
       try {
         if (typeof Notification === "undefined" || Notification.permission !== "granted") continue;
         const title = r.kind === "morning" ? t("reminderMorningTitle") : r.kind === "evening" ? t("reminderEveningTitle") : t("reminderWeeklyTitle");
-        const body = r.kind === "weekly" ? `${r.weekStart} ~ ${r.weekEnd}` : `${r.date} · ${tf(t, "reminderWeekStats", { total: r.stats ? r.stats.total : 0, done: r.stats ? r.stats.done : 0, progress: r.stats ? r.stats.progress : 0 })}`;
+        const overdueCount = Array.isArray(r.overdue) ? r.overdue.length : 0;
+        const body = r.kind === "weekly" ? `${r.weekStart} ~ ${r.weekEnd}` : `${r.date} · ${tf(t, "reminderWeekStats", { total: r.stats ? r.stats.total : 0, done: r.stats ? r.stats.done : 0, progress: r.stats ? r.stats.progress : 0 })}` + (overdueCount ? ` · ${tf(t, "overdueBanner", { n: overdueCount })}` : "");
         new Notification(title, { body, tag: r.key });
       } catch {
       }
@@ -2740,7 +2780,9 @@ function ReminderHost({ t, onOpenPanel }) {
   if (!reminder && !toast) return null;
   const allItems = data && Array.isArray(data.items) ? data.items : EMPTY_ARR;
   const liveItems = reminder && reminder.kind !== "weekly" ? allItems.filter((it) => it.date === reminder.date) : EMPTY_ARR;
+  const liveOverdue = reminder && reminder.kind !== "weekly" ? sortForDisplay(allItems.filter((it) => it.date < reminder.date && it.status !== "done"), true) : EMPTY_ARR;
   const liveItemsOrNull = data && Array.isArray(data.items) ? liveItems : null;
+  const liveOverdueOrNull = data && Array.isArray(data.items) ? liveOverdue : null;
   const report = reminder && reminder.kind === "weekly" && data && data.reports ? data.reports[reminder.weekStart] : null;
   return h(
     import_react.default.Fragment,
@@ -2750,6 +2792,7 @@ function ReminderHost({ t, onOpenPanel }) {
       t,
       reminder,
       items: liveItemsOrNull,
+      overdue: liveOverdueOrNull,
       report,
       busy,
       onAck: ack,
@@ -3413,7 +3456,7 @@ function TodoPanel({ t }) {
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
-  const [showOverdue, setShowOverdue] = useState(false);
+  const [showOverdue, setShowOverdue] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [reportWeek, setReportWeek] = useState("this");

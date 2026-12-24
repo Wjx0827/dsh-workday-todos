@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { TodoError, TodoStore, normalizeTime, normalizeWeekday } from '../lib/store.js'
-import { postponeTargetDate } from '../src/client/utils.js'
+import { postponeTargetDate, overdueCarryTarget } from '../src/client/utils.js'
 
 function tempStore(nowRef) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workday-todos-rem-'))
@@ -70,6 +70,40 @@ test('catch-up: DSH was closed at 09:00 and opened at 09:30 still reminds for to
   const third = open()
   assert.equal(third.tickReminders(new Date(2026, 11, 18, 10, 0, 0)).length, 0)
   assert.equal(third.pendingReminders().length, 1)
+})
+
+test('reminder snapshot includes unfinished items from earlier days (not done ones, not today count)', () => {
+  const nowRef = { date: new Date(2026, 11, 18, 8, 0, 0) }
+  const { open } = tempStore(nowRef)
+  const store = open()
+  store.updateSettings({ weekly: { enabled: false } })
+  store.addItems({ date: '2026-12-17', items: [{ title: '昨天没做完', progress: 40 }, { title: '昨天已完成', progress: 100 }] })
+  store.addItems({ date: '2026-12-16', items: [{ title: '前天遗留', status: 'todo' }] })
+  store.addItems({ date: '2026-12-18', items: [{ title: '今天的事', progress: 20 }] })
+  store.tickReminders(nowRef.date)
+
+  nowRef.date = new Date(2026, 11, 18, 9, 0, 0)
+  const created = store.tickReminders(nowRef.date)
+  assert.equal(created.length, 1)
+  const reminder = created[0]
+  // Today's stats stay today-only.
+  assert.equal(reminder.stats.total, 1)
+  assert.equal(reminder.items.length, 1)
+  // Overdue = earlier unfinished items (snapshot keeps the store's ascending date order;
+  // the client re-sorts for display).
+  assert.deepEqual(reminder.overdue.map((it) => it.title), ['前天遗留', '昨天没做完'])
+  assert.equal(reminder.overdue[1].date, '2026-12-17')
+  assert.equal(reminder.overdue[1].progress, 40)
+  assert.equal(reminder.overdue[0].date, '2026-12-16')
+
+  // Carry one overdue item into today's list: it leaves overdue and joins today.
+  const yesterday = reminder.overdue.find((it) => it.date === '2026-12-17')
+  const moved = store.carryOver(reminder.date, { ids: [yesterday.id] })
+  assert.equal(moved.moved.length, 1)
+  assert.equal(moved.moved[0].date, '2026-12-18')
+  const state = store.query({ date: '2026-12-18' })
+  assert.ok(state.items.some((it) => it.title === '昨天没做完'))
+  assert.equal(store.query({ date: '2026-12-17' }).items.length, 1)
 })
 
 test('catch-up only covers the same day: yesterday 09:00 is not fired tomorrow morning', () => {
@@ -408,4 +442,10 @@ test('evening quick-postpone target: tomorrow for today, today for a catch-up, e
   assert.equal(postponeTargetDate('morning', '2026-12-21', '2026-12-21'), '')
   assert.equal(postponeTargetDate('weekly', '2026-12-21', '2026-12-21'), '')
   assert.equal(postponeTargetDate('evening', '', '2026-12-21'), '')
+})
+
+test('overdue items shown in a reminder carry to the reminder day, never into the past', () => {
+  assert.equal(overdueCarryTarget('2026-12-24', '2026-12-24'), '2026-12-24')
+  assert.equal(overdueCarryTarget('2026-12-23', '2026-12-24'), '2026-12-24')
+  assert.equal(overdueCarryTarget('', '2026-12-24'), '')
 })

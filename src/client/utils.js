@@ -161,6 +161,14 @@ export function postponeTargetDate(kind, reminderDate, today = todayStr()) {
   return next < today ? today : next
 }
 
+// Target date for carrying an overdue (earlier, unfinished) item shown in a
+// reminder: the day the reminder belongs to, but never in the past (a pending
+// reminder left over from an earlier day carries the item to today instead).
+export function overdueCarryTarget(reminderDate, today = todayStr()) {
+  if (!reminderDate) return ''
+  return reminderDate < today ? today : reminderDate
+}
+
 // -----------------------------------------------------------------------
 // Project facet helpers (project filter chips)
 // -----------------------------------------------------------------------
