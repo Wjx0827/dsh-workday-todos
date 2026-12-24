@@ -9,7 +9,7 @@ import { React, h, useState, useEffect, useRef, useCallback } from '../react.js'
 
 export const SNOOZE_CHOICES = [10, 30, 60]
 
-export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence }) {
+export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice }) {
   const [customMin, setCustomMin] = useState('15')
   const customValue = Number(customMin)
   const customValid = customMin !== '' && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440
@@ -72,6 +72,7 @@ export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAc
               item: it,
               busy,
               onQuickUpdate,
+              onNotice,
               onPostpone: kind === 'evening' && postponeTarget && typeof onPostpone === 'function' ? (id) => onPostpone(id, postponeTarget) : null,
               postponeTitle,
             }),
@@ -95,6 +96,7 @@ export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAc
                 busy,
                 showDate: true,
                 onQuickUpdate,
+                onNotice,
                 onPostpone: overdueTarget && typeof onPostpone === 'function' ? (id) => onPostpone(id, overdueTarget) : null,
                 postponeTitle: overdueTitle,
               }),
@@ -395,6 +397,7 @@ export function ReminderHost({ t, onOpenPanel }) {
           onGoToday: goToday,
           onOpenReport: openReport,
           onQuickUpdate: quickUpdate,
+          onNotice: flash,
           onPostpone: postpone,
           onSnooze: snooze,
           onSilence: silence,

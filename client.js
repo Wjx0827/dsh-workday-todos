@@ -230,9 +230,10 @@ var DICT = {
     reminderLate: "补发",
     reminderOpenLeft: "还有 {n} 项未完成",
     reminderWeekStats: "共 {total} 项 · 已完成 {done} · 平均进度 {progress}%",
-    quickProgress: "完成度",
+    quickProgress: "完成度（拖动滑块）",
     quickNotePlaceholder: "本次进展说明（可选）",
     quickSave: "更新进度",
+    quickNoChange: "没有改动：请先拖动「完成度」滑块或填写进展说明，再点「更新进度」",
     quickDone: "完成",
     quickPostpone: "顺延",
     quickPostponeTitle: "顺延到 {date} {weekday}",
@@ -453,9 +454,10 @@ var DICT = {
     reminderLate: "Catch-up",
     reminderOpenLeft: "{n} item(s) still open",
     reminderWeekStats: "{total} items · {done} done · average progress {progress}%",
-    quickProgress: "Progress",
+    quickProgress: "Progress (drag slider)",
     quickNotePlaceholder: "Progress note (optional)",
     quickSave: "Update",
+    quickNoChange: "Nothing changed: drag the Progress slider or add a note, then click Update",
     quickDone: "Done",
     quickPostpone: "Postpone",
     quickPostponeTitle: "Postpone to {date} {weekday}",
@@ -2375,7 +2377,7 @@ function NoteBox({ t, date, value, onSave }) {
     })
   );
 }
-function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle, showDate }) {
+function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle, showDate, onNotice }) {
   const [progress, setProgress] = useState(item.progress);
   const [note, setNote] = useState("");
   useEffect(() => {
@@ -2389,7 +2391,10 @@ function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTit
     if (value !== item.progress) patch.progress = value;
     const n = note.trim();
     if (n) patch.note = n;
-    if (!Object.keys(patch).length) return;
+    if (!Object.keys(patch).length) {
+      if (typeof onNotice === "function") onNotice(t("quickNoChange"));
+      return;
+    }
     onQuickUpdate(item.id, patch).then((ok) => {
       if (ok) setNote("");
     });
@@ -2443,7 +2448,7 @@ function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTit
 
 // src/client/components/reminders.js
 var SNOOZE_CHOICES = [10, 30, 60];
-function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence }) {
+function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice }) {
   const [customMin, setCustomMin] = useState("15");
   const customValue = Number(customMin);
   const customValid = customMin !== "" && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440;
@@ -2499,6 +2504,7 @@ function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGo
               item: it,
               busy,
               onQuickUpdate,
+              onNotice,
               onPostpone: kind === "evening" && postponeTarget && typeof onPostpone === "function" ? (id) => onPostpone(id, postponeTarget) : null,
               postponeTitle
             })
@@ -2522,6 +2528,7 @@ function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGo
                 busy,
                 showDate: true,
                 onQuickUpdate,
+                onNotice,
                 onPostpone: overdueTarget && typeof onPostpone === "function" ? (id) => onPostpone(id, overdueTarget) : null,
                 postponeTitle: overdueTitle
               })
@@ -2799,6 +2806,7 @@ function ReminderHost({ t, onOpenPanel }) {
       onGoToday: goToday,
       onOpenReport: openReport,
       onQuickUpdate: quickUpdate,
+      onNotice: flash,
       onPostpone: postpone,
       onSnooze: snooze,
       onSilence: silence

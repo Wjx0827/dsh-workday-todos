@@ -377,7 +377,7 @@ export function NoteBox({ t, date, value, onSave }) {
 // -----------------------------------------------------------------------
 // Reminder / settings / weekly report dialogs
 // -----------------------------------------------------------------------
-export function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle, showDate }) {
+export function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle, showDate, onNotice }) {
   const [progress, setProgress] = useState(item.progress)
   const [note, setNote] = useState('')
   useEffect(() => {
@@ -391,7 +391,10 @@ export function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, post
     if (value !== item.progress) patch.progress = value
     const n = note.trim()
     if (n) patch.note = n
-    if (!Object.keys(patch).length) return
+    if (!Object.keys(patch).length) {
+      if (typeof onNotice === 'function') onNotice(t('quickNoChange'))
+      return
+    }
     onQuickUpdate(item.id, patch).then((ok) => {
       if (ok) setNote('')
     })
