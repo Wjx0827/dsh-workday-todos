@@ -49,20 +49,42 @@ export function computeStats(items) {
   const progress = total ? Math.round(items.reduce((s, i) => s + (Number(i.progress) || 0), 0) / total) : 0
   return { total, done, doing, todo, progress }
 }
-export function sortForDisplay(list, byDateDesc) {
+function fixDueKey(it) {
+  return typeof it.fixDue === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(it.fixDue) ? it.fixDue : ''
+}
+/**
+ * Mirror of the host's sortItems(): 'auto' orders by priority (high→low) then
+ * planned completion date fixDue (earliest first, missing last); 'manual'
+ * follows the saved drag order. Pinned items always come first.
+ */
+export function sortForDisplay(list, byDateDesc, sortMode = 'auto') {
+  const manual = sortMode === 'manual'
   return [...list].sort((a, b) => {
     if (byDateDesc && a.date !== b.date) return a.date < b.date ? 1 : -1
     const pin = (a.pinned === true ? 0 : 1) - (b.pinned === true ? 0 : 1)
     if (pin !== 0) return pin
-    const oa = Number.isFinite(a.order) ? a.order : Number.POSITIVE_INFINITY
-    const ob = Number.isFinite(b.order) ? b.order : Number.POSITIVE_INFINITY
-    if (oa !== ob) return oa < ob ? -1 : 1
-    const s = (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3)
-    if (s !== 0) return s
+    if (manual) {
+      const oa = Number.isFinite(a.order) ? a.order : Number.POSITIVE_INFINITY
+      const ob = Number.isFinite(b.order) ? b.order : Number.POSITIVE_INFINITY
+      if (oa !== ob) return oa < ob ? -1 : 1
+    }
+    return autoCompare(a, b)
+  })
+}
+
+function autoCompare(a, b) {
     const p = (PRIORITY_ORDER[a.priority] ?? 3) - (PRIORITY_ORDER[b.priority] ?? 3)
     if (p !== 0) return p
+    const da = fixDueKey(a)
+    const db = fixDueKey(b)
+    if (da !== db) {
+      if (!da) return 1
+      if (!db) return -1
+      return da < db ? -1 : 1
+    }
+    const s = (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3)
+    if (s !== 0) return s
     return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0
-  })
 }
 export function haystack(it) {
   const tags = Array.isArray(it.tags) ? it.tags.join(' ') : ''

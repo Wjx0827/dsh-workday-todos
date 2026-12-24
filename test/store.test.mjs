@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { TodoError, TodoStore, computeStats, normalizeDate, shiftDate } from '../lib/store.js'
-import { formatAdded, formatQuery, formatReordered, formatUpdated } from '../lib/format.js'
+import { formatAdded, formatQuery, formatReordered, formatSettings, formatUpdated } from '../lib/format.js'
 
 function tempStore(nowRef) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workday-todos-test-'))
@@ -409,4 +409,47 @@ test('reorderItems applies a manual order, keeps pinned items first and validate
   assert.equal(carried.moved.length, 1)
   assert.equal(carried.moved[0].order, undefined)
   assert.equal(reloaded.data.items.find((it) => it.id === items[2].id).date, '2026-12-19')
+})
+
+test('auto sort orders by priority then planned completion date; manual mode keeps the drag order', () => {
+  const nowRef = { date: new Date(2026, 11, 18, 8, 0, 0) }
+  const { store, file } = tempStore(nowRef)
+  const add = (title, extra = {}) => store.addItems({ items: [{ title, ...extra }] }).results[0].item
+  const lowEarly = add('低-早', { priority: 'low', fixDue: '2026-12-20' })
+  const highNoDue = add('高-无日期', { priority: 'high' })
+  add('高-晚', { priority: 'high', fixDue: '2026-12-28' })
+  add('高-早', { priority: 'high', fixDue: '2026-12-25' })
+  add('中', { priority: 'medium', fixDue: '2026-12-22' })
+  assert.equal(store.getSettings().sortMode, 'auto')
+  const order = () => store.query({ date: '2026-12-18' }).items.map((it) => it.title)
+  assert.deepEqual(order(), ['高-早', '高-晚', '高-无日期', '中', '低-早'])
+  assert.match(formatSettings(store.getSettings()), /待办排序：优先级高→低/)
+  // pinned items stay first regardless of priority
+  store.updateItem(lowEarly.id, { pinned: true })
+  assert.deepEqual(order(), ['低-早', '高-早', '高-晚', '高-无日期', '中'])
+  store.updateItem(lowEarly.id, { pinned: false })
+  // changing a priority or a planned date re-sorts automatically
+  store.updateItem(highNoDue.id, { fixDue: '2026-12-21' })
+  assert.deepEqual(order(), ['高-无日期', '高-早', '高-晚', '中', '低-早'])
+  // an explicit manual order switches the list to manual mode
+  const ids = store.query({ date: '2026-12-18' }).items.map((it) => it.id)
+  const manualIds = [...ids].reverse()
+  const res = store.reorderItems('2026-12-18', manualIds)
+  assert.equal(res.sortMode, 'manual')
+  assert.equal(res.switched, true)
+  assert.equal(store.getSettings().sortMode, 'manual')
+  assert.deepEqual(order(), ['低-早', '中', '高-晚', '高-早', '高-无日期'])
+  assert.match(formatSettings(store.getSettings()), /待办排序：手动排序/)
+  // back to auto: the saved drag order is ignored but kept for later
+  store.updateSettings({ sortMode: 'auto' })
+  assert.deepEqual(order(), ['高-无日期', '高-早', '高-晚', '中', '低-早'])
+  store.updateSettings({ sortMode: 'manual' })
+  assert.deepEqual(order(), ['低-早', '中', '高-晚', '高-早', '高-无日期'])
+  assert.throws(() => store.updateSettings({ sortMode: 'random' }), TodoError)
+  const reloaded = new TodoStore(file, { now: () => nowRef.date })
+  assert.equal(reloaded.getSettings().sortMode, 'manual')
+  // reminders snapshot uses the active ordering too
+  const snap = reloaded.tickReminders(new Date(2026, 11, 18, 9, 0, 5))
+  assert.equal(snap.length, 1)
+  assert.deepEqual(snap[0].items.map((it) => it.title), ['低-早', '中', '高-晚', '高-早', '高-无日期'])
 })

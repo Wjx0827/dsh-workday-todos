@@ -13,6 +13,7 @@ export function SettingsModal({ t, settings, busy, onSave, onClose }) {
     evening: withDays(settings.evening),
     weekly: { ...settings.weekly },
     autoInject: settings.autoInject !== false,
+    sortMode: settings.sortMode === 'manual' ? 'manual' : 'auto',
   }))
   const [error, setError] = useState(null)
   const [perm, setPerm] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'))
@@ -192,6 +193,31 @@ export function SettingsModal({ t, settings, busy, onSave, onClose }) {
               'aria-label': t('autoInjectLabel'),
               onClick: () => setDraft((d) => ({ ...d, autoInject: !d.autoInject })),
             }),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'wdt-settings-row' },
+          h(
+            'div',
+            { className: 'wdt-settings-main' },
+            h('span', { className: 'wdt-settings-label' }, t('sortLabel')),
+            h('span', { className: 'wdt-settings-desc' }, t('sortDesc')),
+          ),
+          h(
+            'div',
+            { className: 'wdt-settings-ctrl' },
+            h(
+              'select',
+              {
+                className: 'wdt-select',
+                value: draft.sortMode,
+                'aria-label': t('sortLabel'),
+                onChange: (e) => setDraft((d) => ({ ...d, sortMode: e.target.value === 'manual' ? 'manual' : 'auto' })),
+              },
+              h('option', { value: 'auto' }, t('sortAuto')),
+              h('option', { value: 'manual' }, t('sortManual')),
+            ),
           ),
         ),
         h(
@@ -421,7 +447,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
   )
 }
 
-export function CalendarModal({ t, selectedDate, today, dayInfo, items, summaries, traces, onSelect, onClose }) {
+export function CalendarModal({ t, selectedDate, today, dayInfo, items, summaries, traces, sortMode, onSelect, onClose }) {
   const initial = parseDateStr(selectedDate || today)
   const [cursor, setCursor] = useState(() => ({ y: initial.getFullYear(), m: initial.getMonth() }))
   const [activeDate, setActiveDate] = useState(selectedDate || today)
@@ -471,7 +497,7 @@ export function CalendarModal({ t, selectedDate, today, dayInfo, items, summarie
       ),
     )
   }
-  const activeItems = sortForDisplay((items || EMPTY_ARR).filter((it) => it.date === activeDate))
+  const activeItems = sortForDisplay((items || EMPTY_ARR).filter((it) => it.date === activeDate), false, sortMode)
   const activeStats = computeStats(activeItems)
   const activeWeekday = weekdayShort(t, activeDate)
   const activeSummary = summaries && summaries[activeDate] ? String(summaries[activeDate]).trim() : ''

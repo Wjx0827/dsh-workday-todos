@@ -77,6 +77,7 @@ export const CSS = [
   '.wdt-search-input::placeholder{color:var(--dsw-alias-label-dimmed,#a3a9b3)}',
   '.wdt-search-clear{position:absolute;right:4px;width:24px;height:24px}',
   '.wdt-search-summary{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b93a1)}',
+  '.wdt-sort-select{flex:0 0 auto;height:32px;max-width:156px;padding:0 6px;font-size:12px;border-radius:10px}',
   '.wdt-overdue-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--dsw-radius-lg,14px);background:var(--dsw-alias-state-warn-tertiary,rgba(217,119,6,.1));color:var(--dsw-alias-state-warn-primary,#b45309);font-size:12px;line-height:18px}',
   '.wdt-overdue-bar>svg{flex:none}',
   '.wdt-overdue-bar>span{flex:1;min-width:0}',

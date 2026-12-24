@@ -130,6 +130,7 @@ export function TodoPanel({ t }) {
   const notes = data && data.notes ? data.notes : EMPTY_OBJ
   const summaries = data && data.summaries && typeof data.summaries === 'object' ? data.summaries : EMPTY_OBJ
   const trashEntries = data && Array.isArray(data.trash) ? data.trash : EMPTY_ARR
+  const sortMode = data && data.settings && data.settings.sortMode === 'manual' ? 'manual' : 'auto'
 
   // Open the weekly report in this panel when asked by the global reminder layer.
   useEffect(() => {
@@ -192,9 +193,9 @@ export function TodoPanel({ t }) {
   )
   const visible = useMemo(() => {
     const filtered = statusFilter === 'all' ? projectScoped : projectScoped.filter((it) => it.status === statusFilter)
-    return sortForDisplay(filtered, isSearching)
-  }, [projectScoped, statusFilter, isSearching])
-  const canReorder = !isSearching && statusFilter === 'all' && activeProject === 'all'
+    return sortForDisplay(filtered, isSearching, sortMode)
+  }, [projectScoped, statusFilter, isSearching, sortMode])
+  const canReorder = sortMode === 'manual' && !isSearching && statusFilter === 'all' && activeProject === 'all'
   const groups = useMemo(() => {
     if (!isSearching) return [{ date: selectedDate, items: visible }]
     const map = new Map()
@@ -362,6 +363,13 @@ export function TodoPanel({ t }) {
     },
     [runOp, t],
   )
+  const changeSortMode = useCallback(
+    async (next) => {
+      if (next === sortMode) return
+      await runOp('settings', { sortMode: next }, next === 'manual' ? t('sortManualToast') : t('sortAutoToast'))
+    },
+    [runOp, sortMode, t],
+  )
   const refreshAfterReport = useCallback(() => {
     load(true)
   }, [load])
@@ -523,7 +531,7 @@ export function TodoPanel({ t }) {
             'section',
             { key: 'overdue-group', className: 'wdt-group' },
             h('div', { className: 'wdt-group-head' }, h('span', { className: 'wdt-group-title' }, tf(t, 'overdueTitle', { n: overdue.length }))),
-            h('div', { className: 'wdt-list' }, sortForDisplay(overdue, true).map((it) => renderCard(it, true))),
+            h('div', { className: 'wdt-list' }, sortForDisplay(overdue, true, sortMode).map((it) => renderCard(it, true))),
           ),
         )
       }
@@ -574,6 +582,19 @@ export function TodoPanel({ t }) {
                 h(Icon, { name: 'x', size: 13 }),
               )
             : null,
+        ),
+        h(
+          'select',
+          {
+            key: 'sort-mode',
+            className: 'wdt-select wdt-sort-select',
+            value: sortMode,
+            title: t('sortDesc'),
+            'aria-label': t('sortLabel'),
+            onChange: (e) => changeSortMode(e.target.value),
+          },
+          h('option', { value: 'auto' }, t('sortAuto')),
+          h('option', { value: 'manual' }, t('sortManual')),
         ),
       ),
     )
@@ -909,6 +930,7 @@ export function TodoPanel({ t }) {
           items: allItems,
           summaries,
           traces: traceMap,
+          sortMode,
           onSelect: (d) => {
             setSelectedDate(d)
             setStatusFilter('all')

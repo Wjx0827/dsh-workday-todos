@@ -107,9 +107,10 @@ function buildTodayContext(store) {
     }
     const now = store.now()
     const today = localDateString(now)
-    const items = sortItems(store.data.items.filter((it) => it.date === today))
+    const sortMode = store.getSettings().sortMode
+    const items = sortItems(store.data.items.filter((it) => it.date === today), sortMode)
     const stats = computeStats(items)
-    const overdue = sortItems(store.data.items.filter((it) => it.date < today && it.status !== 'done'))
+    const overdue = sortItems(store.data.items.filter((it) => it.date < today && it.status !== 'done'), sortMode)
     const label = { done: '已完成', doing: '进行中', todo: '待办' }
     const lines = []
     lines.push(`【工作日待办】今天 ${today} ${weekdayOf(today)}：今日共 ${stats.total} 项（已完成 ${stats.done} / 进行中 ${stats.doing} / 待办 ${stats.todo}，平均进度 ${stats.progress}%）`)
@@ -314,7 +315,7 @@ function buildTools(deps) {
       const today = localDateString(store.now())
       const date = normalizeDate(a.date, today)
       const result = store.query({ date })
-      const overdue = sortItems(store.data.items.filter((it) => it.date < date && it.status !== 'done'))
+      const overdue = sortItems(store.data.items.filter((it) => it.date < date && it.status !== 'done'), store.getSettings().sortMode)
       const payload = {
         date,
         today,
@@ -401,6 +402,7 @@ function buildTools(deps) {
       'morning / evening 可分别开关、修改时间（24 小时制 HH:MM），并可设置重复日 days（1=周一 … 7=周日，默认 [1,2,3,4,5] 即周一至周五；[1,2,3,4,5,6,7] 为每天；开启时至少选一天），例如“只在周一、三、五提醒”传 days:[1,3,5]。' +
       'weekly 可开关、改时间，还可改星期（weekday：1=周一 … 7=周日，或“周五”）；周报本身不支持多选星期几。' +
       'autoInject 控制是否每轮自动把今日待办注入系统提示（默认开启）；关闭后助手不再自动看到今日清单，需要时用 todo_query / todo_day 查询即可。不传任何修改字段时仅查看当前设置。' +
+      'sortMode 控制待办列表排序：默认 "auto" 按优先级高→低、同优先级按计划完成时间（fixDue）早→晚排序（未填日期的排后，置顶事项始终在最前）；"manual" 使用拖拽/手动排序的顺序。' +
       '当用户说“早上 8 点半提醒我”“只在工作日提醒我”“晚上 7 点提醒填进展”“周报改到周五下午 5 点”“关掉早上提醒”“关掉自动注入/改成我主动查询”“查看提醒设置”时调用。' +
       '到点时 DSH 未运行也没关系：当天稍后启动会补发当天错过的提醒；周报会补发最近一次错过的周期。修改设置后从下一次到点开始生效。',
     parameters: {
@@ -442,6 +444,7 @@ function buildTools(deps) {
           },
         },
         autoInject: { type: 'boolean', description: '是否每轮自动把今日待办注入系统提示（默认 true）。设为 false 后不再自动注入，助手需要时用 todo_query / todo_day 查询' },
+        sortMode: { type: 'string', enum: ['auto', 'manual'], description: '待办列表排序方式：auto（默认）按优先级高→低、计划完成时间早→晚排序；manual 使用手动拖拽顺序' },
       },
       required: [],
     },
@@ -455,6 +458,7 @@ function buildTools(deps) {
         if (a[k] !== undefined && a[k] !== null) patch[k] = a[k]
       }
       if (a.autoInject !== undefined && a.autoInject !== null) patch.autoInject = a.autoInject
+      if (a.sortMode !== undefined && a.sortMode !== null) patch.sortMode = a.sortMode
       if (Object.keys(patch).length) store.updateSettings(patch)
       return formatSettings(store.getSettings())
     },
@@ -555,6 +559,7 @@ function buildTools(deps) {
     name: 'todo_reorder',
     description:
       '手动调整某一天待办事项的显示顺序（拖拽排序 / 置顶的助手入口）。ids 需要按期望的显示顺序列出该日期的全部事项 id；置顶事项始终排在最前。' +
+      '应用手动顺序后列表会切换到“手动排序”模式（可在设置中切回 auto 按优先级 + 计划完成时间自动排序）。' +
       '当用户说“把 xx 排到最前面”“调整一下今天待办的顺序”“把 A 放到 B 后面”时调用；只想固定某一项在最前时用 todo_update 的 pinned: true 更简单。',
     parameters: {
       type: 'object',

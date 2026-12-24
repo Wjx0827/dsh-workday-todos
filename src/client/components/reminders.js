@@ -9,7 +9,7 @@ import { React, h, useState, useEffect, useRef, useCallback } from '../react.js'
 
 export const SNOOZE_CHOICES = [10, 30, 60]
 
-export function ReminderDialog({ t, reminder, items, overdue, report, summary, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice, onSaveSummary, onDraftSummary }) {
+export function ReminderDialog({ t, reminder, items, overdue, report, summary, sortMode, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice, onSaveSummary, onDraftSummary }) {
   const [customMin, setCustomMin] = useState('15')
   const customValue = Number(customMin)
   const customValid = customMin !== '' && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440
@@ -67,7 +67,7 @@ export function ReminderDialog({ t, reminder, items, overdue, report, summary, b
   const postponeTitle = postponeTarget ? tf(t, 'quickPostponeTitle', { date: postponeTarget.slice(5), weekday: weekdayShort(t, postponeTarget) }) : ''
   // Unfinished items from earlier days: shown in the same dialog so they can
   // be updated or carried over into the current day's list right away.
-  const overdueList = isWeekly ? EMPTY_ARR : sortForDisplay(Array.isArray(overdue) ? overdue : reminder.overdue || EMPTY_ARR, true)
+  const overdueList = isWeekly ? EMPTY_ARR : sortForDisplay(Array.isArray(overdue) ? overdue : reminder.overdue || EMPTY_ARR, true, sortMode)
   const overdueTarget = overdueCarryTarget(reminder.date)
   const overdueTitle = overdueTarget ? tf(t, 'quickPostponeTitle', { date: overdueTarget.slice(5), weekday: weekdayShort(t, overdueTarget) }) : ''
   const body = []
@@ -459,9 +459,10 @@ export function ReminderHost({ t, onOpenPanel }) {
 
   if (!reminder && !toast) return null
   const allItems = data && Array.isArray(data.items) ? data.items : EMPTY_ARR
+  const sortMode = data && data.settings && data.settings.sortMode === 'manual' ? 'manual' : 'auto'
   const liveItems = reminder && reminder.kind !== 'weekly' ? allItems.filter((it) => it.date === reminder.date) : EMPTY_ARR
   const liveOverdue =
-    reminder && reminder.kind !== 'weekly' ? sortForDisplay(allItems.filter((it) => it.date < reminder.date && it.status !== 'done'), true) : EMPTY_ARR
+    reminder && reminder.kind !== 'weekly' ? sortForDisplay(allItems.filter((it) => it.date < reminder.date && it.status !== 'done'), true, sortMode) : EMPTY_ARR
   const liveItemsOrNull = data && Array.isArray(data.items) ? liveItems : null
   const liveOverdueOrNull = data && Array.isArray(data.items) ? liveOverdue : null
   const report = reminder && reminder.kind === 'weekly' && data && data.reports ? data.reports[reminder.weekStart] : null
@@ -486,6 +487,7 @@ export function ReminderHost({ t, onOpenPanel }) {
           overdue: liveOverdueOrNull,
           report,
           summary: summaryValue,
+          sortMode,
           busy,
           onAck: ack,
           onGoToday: goToday,

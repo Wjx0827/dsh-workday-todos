@@ -102,6 +102,12 @@ var DICT = {
     pinnedToast: "已置顶",
     unpinnedToast: "已取消置顶",
     dragHint: "拖动排序（聚焦后可用 ↑↓ 方向键移动）",
+    sortLabel: "待办排序",
+    sortDesc: "自动：优先级高→低，同优先级按计划完成时间早→晚（未填日期的排后）；手动：拖拽排序",
+    sortAuto: "优先级 + 计划时间",
+    sortManual: "手动排序",
+    sortAutoToast: "已切换为按优先级 + 计划完成时间排序",
+    sortManualToast: "已切换为手动排序，可拖动卡片调整顺序",
     markDone: "标记完成",
     reopen: "重新打开",
     reopenNote: "重新打开",
@@ -338,6 +344,12 @@ var DICT = {
     pinnedToast: "Pinned to top",
     unpinnedToast: "Unpinned",
     dragHint: "Drag to reorder (or focus and press ↑/↓)",
+    sortLabel: "Todo sorting",
+    sortDesc: "Auto: priority high→low, then planned completion date earliest first (no date last); Manual: drag to reorder",
+    sortAuto: "Priority + planned date",
+    sortManual: "Manual order",
+    sortAutoToast: "Sorted by priority and planned completion date",
+    sortManualToast: "Manual order on — drag cards to reorder",
     markDone: "Mark done",
     reopen: "Reopen",
     reopenNote: "Reopened",
@@ -704,6 +716,7 @@ var CSS = [
   ".wdt-search-input::placeholder{color:var(--dsw-alias-label-dimmed,#a3a9b3)}",
   ".wdt-search-clear{position:absolute;right:4px;width:24px;height:24px}",
   ".wdt-search-summary{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
+  ".wdt-sort-select{flex:0 0 auto;height:32px;max-width:156px;padding:0 6px;font-size:12px;border-radius:10px}",
   ".wdt-overdue-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--dsw-radius-lg,14px);background:var(--dsw-alias-state-warn-tertiary,rgba(217,119,6,.1));color:var(--dsw-alias-state-warn-primary,#b45309);font-size:12px;line-height:18px}",
   ".wdt-overdue-bar>svg{flex:none}",
   ".wdt-overdue-bar>span{flex:1;min-width:0}",
@@ -1069,20 +1082,36 @@ function computeStats(items) {
   const progress = total ? Math.round(items.reduce((s, i) => s + (Number(i.progress) || 0), 0) / total) : 0;
   return { total, done, doing, todo, progress };
 }
-function sortForDisplay(list, byDateDesc) {
+function fixDueKey(it) {
+  return typeof it.fixDue === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.fixDue) ? it.fixDue : "";
+}
+function sortForDisplay(list, byDateDesc, sortMode = "auto") {
+  const manual = sortMode === "manual";
   return [...list].sort((a, b) => {
     if (byDateDesc && a.date !== b.date) return a.date < b.date ? 1 : -1;
     const pin = (a.pinned === true ? 0 : 1) - (b.pinned === true ? 0 : 1);
     if (pin !== 0) return pin;
-    const oa = Number.isFinite(a.order) ? a.order : Number.POSITIVE_INFINITY;
-    const ob = Number.isFinite(b.order) ? b.order : Number.POSITIVE_INFINITY;
-    if (oa !== ob) return oa < ob ? -1 : 1;
-    const s = (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3);
-    if (s !== 0) return s;
-    const p = (PRIORITY_ORDER[a.priority] ?? 3) - (PRIORITY_ORDER[b.priority] ?? 3);
-    if (p !== 0) return p;
-    return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
+    if (manual) {
+      const oa = Number.isFinite(a.order) ? a.order : Number.POSITIVE_INFINITY;
+      const ob = Number.isFinite(b.order) ? b.order : Number.POSITIVE_INFINITY;
+      if (oa !== ob) return oa < ob ? -1 : 1;
+    }
+    return autoCompare(a, b);
   });
+}
+function autoCompare(a, b) {
+  const p = (PRIORITY_ORDER[a.priority] ?? 3) - (PRIORITY_ORDER[b.priority] ?? 3);
+  if (p !== 0) return p;
+  const da = fixDueKey(a);
+  const db = fixDueKey(b);
+  if (da !== db) {
+    if (!da) return 1;
+    if (!db) return -1;
+    return da < db ? -1 : 1;
+  }
+  const s = (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3);
+  if (s !== 0) return s;
+  return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
 }
 function haystack(it) {
   const tags = Array.isArray(it.tags) ? it.tags.join(" ") : "";
@@ -2724,7 +2753,7 @@ function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTit
 
 // src/client/components/reminders.js
 var SNOOZE_CHOICES = [10, 30, 60];
-function ReminderDialog({ t, reminder, items, overdue, report, summary, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice, onSaveSummary, onDraftSummary }) {
+function ReminderDialog({ t, reminder, items, overdue, report, summary, sortMode, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice, onSaveSummary, onDraftSummary }) {
   const [customMin, setCustomMin] = useState("15");
   const customValue = Number(customMin);
   const customValid = customMin !== "" && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440;
@@ -2775,7 +2804,7 @@ function ReminderDialog({ t, reminder, items, overdue, report, summary, busy, on
   const openLeft = stats.total - stats.done;
   const postponeTarget = postponeTargetDate(kind, reminder.date);
   const postponeTitle = postponeTarget ? tf(t, "quickPostponeTitle", { date: postponeTarget.slice(5), weekday: weekdayShort(t, postponeTarget) }) : "";
-  const overdueList = isWeekly ? EMPTY_ARR : sortForDisplay(Array.isArray(overdue) ? overdue : reminder.overdue || EMPTY_ARR, true);
+  const overdueList = isWeekly ? EMPTY_ARR : sortForDisplay(Array.isArray(overdue) ? overdue : reminder.overdue || EMPTY_ARR, true, sortMode);
   const overdueTarget = overdueCarryTarget(reminder.date);
   const overdueTitle = overdueTarget ? tf(t, "quickPostponeTitle", { date: overdueTarget.slice(5), weekday: weekdayShort(t, overdueTarget) }) : "";
   const body = [];
@@ -3147,8 +3176,9 @@ function ReminderHost({ t, onOpenPanel }) {
   );
   if (!reminder && !toast) return null;
   const allItems = data && Array.isArray(data.items) ? data.items : EMPTY_ARR;
+  const sortMode = data && data.settings && data.settings.sortMode === "manual" ? "manual" : "auto";
   const liveItems = reminder && reminder.kind !== "weekly" ? allItems.filter((it) => it.date === reminder.date) : EMPTY_ARR;
-  const liveOverdue = reminder && reminder.kind !== "weekly" ? sortForDisplay(allItems.filter((it) => it.date < reminder.date && it.status !== "done"), true) : EMPTY_ARR;
+  const liveOverdue = reminder && reminder.kind !== "weekly" ? sortForDisplay(allItems.filter((it) => it.date < reminder.date && it.status !== "done"), true, sortMode) : EMPTY_ARR;
   const liveItemsOrNull = data && Array.isArray(data.items) ? liveItems : null;
   const liveOverdueOrNull = data && Array.isArray(data.items) ? liveOverdue : null;
   const report = reminder && reminder.kind === "weekly" && data && data.reports ? data.reports[reminder.weekStart] : null;
@@ -3165,6 +3195,7 @@ function ReminderHost({ t, onOpenPanel }) {
       overdue: liveOverdueOrNull,
       report,
       summary: summaryValue,
+      sortMode,
       busy,
       onAck: ack,
       onGoToday: goToday,
@@ -3188,7 +3219,8 @@ function SettingsModal({ t, settings, busy, onSave, onClose }) {
     morning: withDays(settings.morning),
     evening: withDays(settings.evening),
     weekly: { ...settings.weekly },
-    autoInject: settings.autoInject !== false
+    autoInject: settings.autoInject !== false,
+    sortMode: settings.sortMode === "manual" ? "manual" : "auto"
   }));
   const [error, setError] = useState(null);
   const [perm, setPerm] = useState(() => typeof Notification !== "undefined" ? Notification.permission : "unsupported");
@@ -3358,6 +3390,31 @@ function SettingsModal({ t, settings, busy, onSave, onClose }) {
               "aria-label": t("autoInjectLabel"),
               onClick: () => setDraft((d) => ({ ...d, autoInject: !d.autoInject }))
             })
+          )
+        ),
+        h(
+          "div",
+          { className: "wdt-settings-row" },
+          h(
+            "div",
+            { className: "wdt-settings-main" },
+            h("span", { className: "wdt-settings-label" }, t("sortLabel")),
+            h("span", { className: "wdt-settings-desc" }, t("sortDesc"))
+          ),
+          h(
+            "div",
+            { className: "wdt-settings-ctrl" },
+            h(
+              "select",
+              {
+                className: "wdt-select",
+                value: draft.sortMode,
+                "aria-label": t("sortLabel"),
+                onChange: (e) => setDraft((d) => ({ ...d, sortMode: e.target.value === "manual" ? "manual" : "auto" }))
+              },
+              h("option", { value: "auto" }, t("sortAuto")),
+              h("option", { value: "manual" }, t("sortManual"))
+            )
           )
         ),
         h(
@@ -3580,7 +3637,7 @@ function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
     )
   );
 }
-function CalendarModal({ t, selectedDate, today, dayInfo, items, summaries, traces, onSelect, onClose }) {
+function CalendarModal({ t, selectedDate, today, dayInfo, items, summaries, traces, sortMode, onSelect, onClose }) {
   const initial = parseDateStr(selectedDate || today);
   const [cursor, setCursor] = useState(() => ({ y: initial.getFullYear(), m: initial.getMonth() }));
   const [activeDate, setActiveDate] = useState(selectedDate || today);
@@ -3630,7 +3687,7 @@ function CalendarModal({ t, selectedDate, today, dayInfo, items, summaries, trac
       )
     );
   }
-  const activeItems = sortForDisplay((items || EMPTY_ARR).filter((it) => it.date === activeDate));
+  const activeItems = sortForDisplay((items || EMPTY_ARR).filter((it) => it.date === activeDate), false, sortMode);
   const activeStats = computeStats(activeItems);
   const activeWeekday = weekdayShort(t, activeDate);
   const activeSummary = summaries && summaries[activeDate] ? String(summaries[activeDate]).trim() : "";
@@ -3954,6 +4011,7 @@ function TodoPanel({ t }) {
   const notes = data && data.notes ? data.notes : EMPTY_OBJ;
   const summaries = data && data.summaries && typeof data.summaries === "object" ? data.summaries : EMPTY_OBJ;
   const trashEntries = data && Array.isArray(data.trash) ? data.trash : EMPTY_ARR;
+  const sortMode = data && data.settings && data.settings.sortMode === "manual" ? "manual" : "auto";
   useEffect(() => {
     const open = (week) => {
       setReportWeek(week || "this");
@@ -4013,9 +4071,9 @@ function TodoPanel({ t }) {
   );
   const visible = useMemo(() => {
     const filtered = statusFilter === "all" ? projectScoped : projectScoped.filter((it) => it.status === statusFilter);
-    return sortForDisplay(filtered, isSearching);
-  }, [projectScoped, statusFilter, isSearching]);
-  const canReorder = !isSearching && statusFilter === "all" && activeProject === "all";
+    return sortForDisplay(filtered, isSearching, sortMode);
+  }, [projectScoped, statusFilter, isSearching, sortMode]);
+  const canReorder = sortMode === "manual" && !isSearching && statusFilter === "all" && activeProject === "all";
   const groups = useMemo(() => {
     if (!isSearching) return [{ date: selectedDate, items: visible }];
     const map = /* @__PURE__ */ new Map();
@@ -4181,6 +4239,13 @@ function TodoPanel({ t }) {
     },
     [runOp, t]
   );
+  const changeSortMode = useCallback(
+    async (next) => {
+      if (next === sortMode) return;
+      await runOp("settings", { sortMode: next }, next === "manual" ? t("sortManualToast") : t("sortAutoToast"));
+    },
+    [runOp, sortMode, t]
+  );
   const refreshAfterReport = useCallback(() => {
     load(true);
   }, [load]);
@@ -4335,7 +4400,7 @@ function TodoPanel({ t }) {
             "section",
             { key: "overdue-group", className: "wdt-group" },
             h("div", { className: "wdt-group-head" }, h("span", { className: "wdt-group-title" }, tf(t, "overdueTitle", { n: overdue.length }))),
-            h("div", { className: "wdt-list" }, sortForDisplay(overdue, true).map((it) => renderCard(it, true)))
+            h("div", { className: "wdt-list" }, sortForDisplay(overdue, true, sortMode).map((it) => renderCard(it, true)))
           )
         );
       }
@@ -4384,6 +4449,19 @@ function TodoPanel({ t }) {
             { type: "button", className: "wdt-icon-btn wdt-search-clear", onClick: () => setQuery(""), title: t("searchClear"), "aria-label": t("searchClear") },
             h(Icon, { name: "x", size: 13 })
           ) : null
+        ),
+        h(
+          "select",
+          {
+            key: "sort-mode",
+            className: "wdt-select wdt-sort-select",
+            value: sortMode,
+            title: t("sortDesc"),
+            "aria-label": t("sortLabel"),
+            onChange: (e) => changeSortMode(e.target.value)
+          },
+          h("option", { value: "auto" }, t("sortAuto")),
+          h("option", { value: "manual" }, t("sortManual"))
         )
       )
     );
@@ -4704,6 +4782,7 @@ function TodoPanel({ t }) {
       items: allItems,
       summaries,
       traces: traceMap,
+      sortMode,
       onSelect: (d) => {
         setSelectedDate(d);
         setStatusFilter("all");

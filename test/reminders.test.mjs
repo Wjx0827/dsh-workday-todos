@@ -22,6 +22,7 @@ test('default reminder settings: morning 09:00, evening 18:00, weekly Friday 17:
     evening: { enabled: true, time: '18:00', days: [1, 2, 3, 4, 5] },
     weekly: { enabled: true, weekday: 5, time: '17:00' },
     autoInject: true,
+    sortMode: 'auto',
   })
 })
 
