@@ -9,12 +9,49 @@ import { React, h, useState, useEffect, useRef, useCallback } from '../react.js'
 
 export const SNOOZE_CHOICES = [10, 30, 60]
 
-export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice }) {
+export function ReminderDialog({ t, reminder, items, overdue, report, summary, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice, onSaveSummary, onDraftSummary }) {
   const [customMin, setCustomMin] = useState('15')
   const customValue = Number(customMin)
   const customValid = customMin !== '' && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440
   const kind = reminder.kind
   const isWeekly = kind === 'weekly'
+  const isEvening = kind === 'evening'
+  const [summaryText, setSummaryText] = useState(summary || '')
+  const [summarySaved, setSummarySaved] = useState(false)
+  const [summaryDrafting, setSummaryDrafting] = useState(false)
+  const summaryDirty = isEvening && String(summaryText || '').trim() !== String(summary || '').trim()
+  const saveSummary = async () => {
+    if (typeof onSaveSummary !== 'function') return true
+    const ok = await onSaveSummary(summaryText)
+    if (ok !== false) setSummarySaved(true)
+    return ok !== false
+  }
+  const flushSummary = async () => {
+    if (!summaryDirty) return true
+    return saveSummary()
+  }
+  const generateSummaryDraft = async () => {
+    if (summaryDrafting || typeof onDraftSummary !== 'function') return
+    setSummaryDrafting(true)
+    try {
+      const text = await onDraftSummary(reminder.date)
+      if (typeof text === 'string' && text) {
+        setSummaryText(text)
+        setSummarySaved(false)
+      }
+    } finally {
+      setSummaryDrafting(false)
+    }
+  }
+  const safeAck = async () => {
+    if (await flushSummary()) onAck(reminder.id)
+  }
+  const safeGoToday = async () => {
+    if (await flushSummary()) onGoToday(reminder.id)
+  }
+  const safeSilence = async () => {
+    if (await flushSummary()) onSilence(reminder.id)
+  }
   const titleKey = kind === 'morning' ? 'reminderMorningTitle' : kind === 'evening' ? 'reminderEveningTitle' : 'reminderWeeklyTitle'
   const iconName = kind === 'morning' ? 'clock' : kind === 'evening' ? 'note' : 'calendar'
   const late = reminder.dueAt && reminder.firedAt && Date.parse(reminder.firedAt) - Date.parse(reminder.dueAt) > 5 * 60 * 1000
@@ -105,14 +142,52 @@ export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAc
         ),
       )
     }
+    if (isEvening && typeof onSaveSummary === 'function') {
+      body.push(
+        h(
+          'div',
+          { key: 'summary', className: 'wdt-rem-summary' },
+          h(
+            'div',
+            { className: 'wdt-rem-summary-head' },
+            h(Icon, { name: 'note', size: 13 }),
+            h('span', { className: 'wdt-rem-summary-title' }, t('daySummaryLabel')),
+            h('div', { className: 'wdt-spacer' }),
+            summarySaved && !summaryDirty ? h('span', { className: 'wdt-rem-summary-saved' }, t('summarySaved')) : null,
+          ),
+          h('textarea', {
+            className: 'wdt-summary-input wdt-rem-summary-input',
+            rows: 3,
+            value: summaryText,
+            placeholder: t('daySummaryPlaceholder'),
+            'aria-label': t('daySummaryAria'),
+            disabled: busy,
+            onChange: (e) => {
+              setSummaryText(e.target.value)
+              setSummarySaved(false)
+            },
+          }),
+          h(
+            'div',
+            { className: 'wdt-rem-summary-actions' },
+            h(
+              'button',
+              { type: 'button', className: 'wdt-btn wdt-btn-ghost wdt-btn-sm', disabled: busy || summaryDrafting, onClick: generateSummaryDraft },
+              summaryDrafting ? t('summaryDrafting') : t('summaryDraft'),
+            ),
+            h('button', { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: busy || summaryDrafting || !summaryDirty, onClick: saveSummary }, t('summarySaveBtn')),
+          ),
+        ),
+      )
+    }
     if (reminder.note) body.push(h('p', { key: 'note', className: 'wdt-rem-note' }, t('noteLabel') + '：' + reminder.note))
   }
   const foot = [
-    h('button', { key: 'ack', type: 'button', className: 'wdt-btn wdt-btn-ghost', disabled: busy, onClick: () => onAck(reminder.id) }, t('reminderAck')),
+    h('button', { key: 'ack', type: 'button', className: 'wdt-btn wdt-btn-ghost', disabled: busy, onClick: safeAck }, t('reminderAck')),
   ]
   if (typeof onSilence === 'function') {
     foot.push(
-      h('button', { key: 'mute', type: 'button', className: 'wdt-btn wdt-btn-ghost', disabled: busy, onClick: () => onSilence(reminder.id) }, t('reminderMuteToday')),
+      h('button', { key: 'mute', type: 'button', className: 'wdt-btn wdt-btn-ghost', disabled: busy, onClick: safeSilence }, t('reminderMuteToday')),
     )
   }
   if (typeof onSnooze === 'function') {
@@ -163,7 +238,7 @@ export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAc
     foot.push(
       h(
         'button',
-        { key: 'go', type: 'button', className: 'wdt-btn wdt-btn-primary', onClick: () => onGoToday(reminder.id) },
+        { key: 'go', type: 'button', className: 'wdt-btn wdt-btn-primary', onClick: safeGoToday },
         h(Icon, { name: 'chevron-right', size: 14 }),
         h('span', null, kind === 'evening' ? t('reminderLogProgress') : t('reminderGoToday')),
       ),
@@ -174,7 +249,7 @@ export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAc
     {
       className: 'wdt-overlay',
       onMouseDown: (e) => {
-        if (e.target === e.currentTarget && !busy) onAck(reminder.id)
+        if (e.target === e.currentTarget && !busy) safeAck()
       },
     },
     h(
@@ -203,7 +278,7 @@ export function ReminderDialog({ t, reminder, items, overdue, report, busy, onAc
         ),
         h(
           'button',
-          { type: 'button', className: 'wdt-modal-close', title: t('reminderAck'), 'aria-label': t('reminderAck'), onClick: () => onAck(reminder.id) },
+          { type: 'button', className: 'wdt-modal-close', title: t('reminderAck'), 'aria-label': t('reminderAck'), onClick: safeAck },
           h(Icon, { name: 'x', size: 15 }),
         ),
       ),
@@ -347,6 +422,16 @@ export function ReminderHost({ t, onOpenPanel }) {
     [openPanel, runOp],
   )
   const quickUpdate = useCallback((id, patch) => runOp('update', { id, patch }), [runOp])
+  const saveSummary = useCallback((date, text) => runOp('setSummary', { date, summary: text }), [runOp])
+  const draftSummary = useCallback(async (date) => {
+    try {
+      const body = await apiOp('summaryDraft', { date })
+      return (body && body.result && body.result.text) || ''
+    } catch (e) {
+      flash((e && e.message) || String(e))
+      return ''
+    }
+  }, [flash])
   const postpone = useCallback(
     async (id, toDate) => {
       setBusy(true)
@@ -380,6 +465,14 @@ export function ReminderHost({ t, onOpenPanel }) {
   const liveItemsOrNull = data && Array.isArray(data.items) ? liveItems : null
   const liveOverdueOrNull = data && Array.isArray(data.items) ? liveOverdue : null
   const report = reminder && reminder.kind === 'weekly' && data && data.reports ? data.reports[reminder.weekStart] : null
+  const savedSummaries = data && data.summaries && typeof data.summaries === 'object' ? data.summaries : {}
+  const summaryValue = reminder
+    ? reminder.kind === 'evening'
+      ? savedSummaries[reminder.date] !== undefined
+        ? savedSummaries[reminder.date]
+        : reminder.summary || ''
+      : ''
+    : ''
 
   return h(
     React.Fragment,
@@ -392,6 +485,7 @@ export function ReminderHost({ t, onOpenPanel }) {
           items: liveItemsOrNull,
           overdue: liveOverdueOrNull,
           report,
+          summary: summaryValue,
           busy,
           onAck: ack,
           onGoToday: goToday,
@@ -401,6 +495,8 @@ export function ReminderHost({ t, onOpenPanel }) {
           onPostpone: postpone,
           onSnooze: snooze,
           onSilence: silence,
+          onSaveSummary: (text) => saveSummary(reminder.date, text),
+          onDraftSummary: draftSummary,
         })
       : null,
     toast ? h('div', { className: 'wdt-global-toast', role: 'alert' }, toast) : null,

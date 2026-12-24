@@ -278,7 +278,10 @@ test('weekly report: manual generate / preview / last week / arbitrary date', ()
   assert.equal(report.stats.total, 1)
   assert.equal(report.stats.done, 1)
   assert.match(report.content, /写文档/)
-  assert.doesNotMatch(report.content, /上周事项/)
+  // The item still belongs to last week: this week's stats and item list do
+  // not include it (its creation trace only shows under the day it was logged).
+  assert.equal(report.items.length, 1)
+  assert.equal(report.items[0].title, '写文档')
   assert.ok(store.data.reports['2026-12-14'])
   assert.equal(store.data.reports['2026-12-14'].trigger, 'manual')
 

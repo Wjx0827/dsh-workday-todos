@@ -5,7 +5,8 @@ import { apiState, apiOp } from '../api.js'
 import { Icon, EmptyArt } from '../icons.js'
 import { reportOpenRequests, consumePendingReport } from '../reportBus.js'
 import { TodoAddForm } from './forms.js'
-import { TodoCard, StatsRow, NoteBox } from './todo.js'
+import { TodoCard, StatsRow, NoteBox, DaySummaryBox, DayTrace } from './todo.js'
+import { dayTraces, localDateOf } from '../../../lib/journal.js'
 import { SettingsModal, ReportModal, CalendarModal, TrashModal } from './modals.js'
 import { h, useState, useEffect, useRef, useMemo, useCallback } from '../react.js'
 
@@ -127,6 +128,7 @@ export function TodoPanel({ t }) {
 
   const allItems = data && Array.isArray(data.items) ? data.items : EMPTY_ARR
   const notes = data && data.notes ? data.notes : EMPTY_OBJ
+  const summaries = data && data.summaries && typeof data.summaries === 'object' ? data.summaries : EMPTY_OBJ
   const trashEntries = data && Array.isArray(data.trash) ? data.trash : EMPTY_ARR
 
   // Open the weekly report in this panel when asked by the global reminder layer.
@@ -145,6 +147,26 @@ export function TodoPanel({ t }) {
 
   const dayItems = useMemo(() => allItems.filter((it) => it.date === selectedDate), [allItems, selectedDate])
   const dayStats = useMemo(() => computeStats(dayItems), [dayItems])
+  const traceMap = useMemo(() => {
+    const dates = {}
+    const add = (d) => {
+      if (d) dates[d] = true
+    }
+    for (const d of Object.keys(notes)) add(d)
+    for (const d of Object.keys(summaries)) add(d)
+    for (const it of allItems) {
+      if (!it) continue
+      add(it.date)
+      for (const e of Array.isArray(it.history) ? it.history : []) add(e && localDateOf(e.at))
+      for (const n of Array.isArray(it.fixNodes) ? it.fixNodes : []) add(n && localDateOf(n.at))
+    }
+    const out = {}
+    for (const d of Object.keys(dates)) {
+      const events = dayTraces(allItems, d)
+      if (events.length) out[d] = events
+    }
+    return out
+  }, [allItems, notes, summaries])
   const isSearching = query.trim().length > 0
   const searched = useMemo(() => {
     if (!isSearching) return null
@@ -210,8 +232,18 @@ export function TodoPanel({ t }) {
       info.total += 1
       if (it.status === 'done') info.done += 1
     }
+    for (const d of Object.keys(traceMap)) {
+      const info = map[d] || (map[d] = { total: 0, done: 0 })
+      info.trace = traceMap[d].length
+    }
+    for (const d of Object.keys(summaries)) {
+      if (summaries[d] && String(summaries[d]).trim()) {
+        const info = map[d] || (map[d] = { total: 0, done: 0 })
+        info.summary = true
+      }
+    }
     return map
-  }, [allItems])
+  }, [allItems, traceMap, summaries])
 
   const toggleDone = useCallback(
     async (item) => {
@@ -305,6 +337,22 @@ export function TodoPanel({ t }) {
       await runOp('setNote', { date: selectedDate, note })
     },
     [runOp, selectedDate],
+  )
+  const saveSummary = useCallback(
+    async (text) => runOp('setSummary', { date: selectedDate, summary: text }),
+    [runOp, selectedDate],
+  )
+  const draftSummary = useCallback(
+    async (date) => {
+      try {
+        const body = await apiOp('summaryDraft', { date })
+        return (body && body.result && body.result.text) || ''
+      } catch (e) {
+        flash('err', tf(t, 'saveError', { msg: e && e.message ? e.message : String(e) }))
+        return ''
+      }
+    },
+    [flash, t],
   )
   const saveSettings = useCallback(
     async (draft) => {
@@ -443,6 +491,20 @@ export function TodoPanel({ t }) {
   const content = []
   if (data) {
     if (!isSearching) content.push(h(StatsRow, { key: 'stats', t, stats: dayStats }))
+    if (!isSearching)
+      content.push(
+        h(DaySummaryBox, {
+          key: 'summary',
+          t,
+          date: selectedDate,
+          value: summaries[selectedDate] || '',
+          traceCount: (traceMap[selectedDate] || EMPTY_ARR).length,
+          busy,
+          onSave: saveSummary,
+          onDraft: draftSummary,
+        }),
+      )
+    if (!isSearching) content.push(h(DayTrace, { key: 'trace', t, events: traceMap[selectedDate] || EMPTY_ARR }))
     if (!isSearching) content.push(h(NoteBox, { key: 'note', t, date: selectedDate, value: notes[selectedDate] || '', onSave: saveNote }))
     if (!isSearching && overdue.length) {
       content.push(
@@ -845,6 +907,8 @@ export function TodoPanel({ t }) {
           today,
           dayInfo,
           items: allItems,
+          summaries,
+          traces: traceMap,
           onSelect: (d) => {
             setSelectedDate(d)
             setStatusFilter('all')

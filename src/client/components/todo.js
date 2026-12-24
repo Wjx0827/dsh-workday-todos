@@ -1,5 +1,6 @@
 import { tf } from '../i18n.js'
 import { weekdayShort, fmtTime, isBugItem, todayStr } from '../utils.js'
+import { hhmmOf } from '../../../lib/journal.js'
 import { Icon } from '../icons.js'
 import { ProgressSlider, TodoEditForm } from './forms.js'
 import { h, useState, useEffect, useRef } from '../react.js'
@@ -368,6 +369,145 @@ export function NoteBox({ t, date, value, onSave }) {
         }
       },
     }),
+  )
+}
+
+export function DaySummaryBox({ t, date, value, traceCount, busy, onSave, onDraft }) {
+  const [draft, setDraft] = useState(value || '')
+  const [saved, setSaved] = useState(false)
+  const [drafting, setDrafting] = useState(false)
+  const ref = useRef(null)
+  const dirtyRef = useRef(false)
+  const cancelRef = useRef(false)
+  useEffect(() => {
+    setDraft(value || '')
+    dirtyRef.current = false
+  }, [date, value])
+  useEffect(() => {
+    setSaved(false)
+  }, [date])
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.max(56, el.scrollHeight) + 'px'
+  }, [draft, date])
+  const saveNow = () => {
+    const v = draft.trim()
+    if (v === String(value || '').trim()) {
+      dirtyRef.current = false
+      setSaved(true)
+      return
+    }
+    Promise.resolve(onSave(v)).then((ok) => {
+      if (ok !== false) {
+        dirtyRef.current = false
+        setSaved(true)
+      }
+    })
+  }
+  const commit = () => {
+    if (cancelRef.current) {
+      cancelRef.current = false
+      return
+    }
+    if (!dirtyRef.current) return
+    saveNow()
+  }
+  const generate = async () => {
+    if (drafting || busy) return
+    setDrafting(true)
+    try {
+      const text = await onDraft(date)
+      if (typeof text === 'string' && text) {
+        setDraft(text)
+        dirtyRef.current = true
+        setSaved(false)
+      }
+    } finally {
+      setDrafting(false)
+    }
+  }
+  return h(
+    'div',
+    { className: 'wdt-summary' },
+    h(
+      'div',
+      { className: 'wdt-summary-head' },
+      h(Icon, { name: 'note', size: 13 }),
+      h('span', { className: 'wdt-summary-title' }, t('daySummaryLabel')),
+      traceCount ? h('span', { className: 'wdt-summary-meta' }, tf(t, 'traceCountBadge', { n: traceCount })) : null,
+      saved ? h('span', { className: 'wdt-summary-saved' }, t('summarySaved')) : null,
+      h('span', { className: 'wdt-summary-spacer' }),
+      h(
+        'button',
+        { type: 'button', className: 'wdt-btn wdt-btn-ghost wdt-btn-sm', disabled: !!busy || drafting, onClick: generate },
+        drafting ? t('summaryDrafting') : t('summaryDraft'),
+      ),
+      h('button', { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: !!busy || drafting, onClick: saveNow }, t('summarySaveBtn')),
+    ),
+    h('textarea', {
+      ref,
+      className: 'wdt-summary-input',
+      value: draft,
+      rows: 2,
+      placeholder: t('daySummaryPlaceholder'),
+      'aria-label': t('daySummaryAria'),
+      onChange: (e) => {
+        setDraft(e.target.value)
+        dirtyRef.current = true
+        setSaved(false)
+      },
+      onBlur: commit,
+      onKeyDown: (e) => {
+        if (e.key === 'Escape') {
+          cancelRef.current = true
+          setDraft(value || '')
+          setSaved(false)
+          e.currentTarget.blur()
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault()
+          e.currentTarget.blur()
+        }
+      },
+    }),
+  )
+}
+
+function traceBody(t, e) {
+  if (e.kind === 'fix') return tf(t, 'traceFix', { title: e.title, text: e.text || '' })
+  const status = t(e.status === 'done' ? 'statusDone' : e.status === 'doing' ? 'statusDoing' : 'statusTodo')
+  const delta = e.prevProgress !== null && e.prevProgress !== undefined && e.prevProgress !== e.progress ? `${e.prevProgress}%→${e.progress}%` : `${e.progress}%`
+  return tf(t, 'traceItem', { title: e.title, status, delta, note: e.note ? ` — ${e.note}` : '' })
+}
+
+export function DayTrace({ t, events }) {
+  const list = Array.isArray(events) ? events : []
+  return h(
+    'section',
+    { className: 'wdt-trace' + (list.length ? '' : ' wdt-trace-empty') },
+    h(
+      'div',
+      { className: 'wdt-trace-head' },
+      h(Icon, { name: 'clock', size: 13 }),
+      h('span', { className: 'wdt-trace-title' }, t('traceTitle')),
+      list.length ? h('span', { className: 'wdt-trace-count' }, tf(t, 'traceCountBadge', { n: list.length })) : null,
+    ),
+    list.length
+      ? h(
+          'ol',
+          { className: 'wdt-trace-list' },
+          list.map((e, i) =>
+            h(
+              'li',
+              { key: (e.at || '') + ':' + (e.kind || '') + ':' + (e.itemId || '') + ':' + i, className: 'wdt-trace-item', 'data-kind': e.kind || 'item' },
+              h('span', { className: 'wdt-trace-time' }, hhmmOf(e.at)),
+              h('span', { className: 'wdt-trace-dot', 'data-status': e.status }),
+              h('span', { className: 'wdt-trace-text' }, traceBody(t, e)),
+            ),
+          ),
+        )
+      : h('p', { className: 'wdt-trace-empty-text' }, t('traceEmpty')),
   )
 }
 

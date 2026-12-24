@@ -279,7 +279,19 @@ var DICT = {
     reminderCustomInvalid: "请输入 1-1440 的整数分钟",
     close: "关闭",
     cancelBtn: "取消",
-    saveSettings: "保存设置"
+    saveSettings: "保存设置",
+    daySummaryLabel: "今日工作总结",
+    daySummaryPlaceholder: "写下今天做了什么、有什么进展或收获…（Ctrl+Enter 保存，失焦也会自动保存）",
+    daySummaryAria: "当日工作总结",
+    summarySaved: "已保存",
+    summarySaveBtn: "保存总结",
+    summaryDraft: "生成初稿",
+    summaryDrafting: "生成中…",
+    traceTitle: "当日留痕",
+    traceCountBadge: "{n} 条留痕",
+    traceEmpty: "这一天还没有进度或完成记录",
+    traceItem: "「{title}」{status} {delta}{note}",
+    traceFix: "「{title}」修复过程：{text}"
   },
   en: {
     nav: "Workday todos",
@@ -503,7 +515,19 @@ var DICT = {
     reminderCustomInvalid: "Enter whole minutes between 1 and 1440",
     close: "Close",
     cancelBtn: "Cancel",
-    saveSettings: "Save settings"
+    saveSettings: "Save settings",
+    daySummaryLabel: "Daily work summary",
+    daySummaryPlaceholder: "What did you get done today, and what moved forward? (Ctrl+Enter saves; blur saves too)",
+    daySummaryAria: "Daily work summary",
+    summarySaved: "Saved",
+    summarySaveBtn: "Save summary",
+    summaryDraft: "Draft summary",
+    summaryDrafting: "Drafting…",
+    traceTitle: "Activity trace",
+    traceCountBadge: "{n} entries",
+    traceEmpty: "No progress or completion recorded on this day",
+    traceItem: '"{title}" {status} {delta}{note}',
+    traceFix: '"{title}" fix process: {text}'
   }
 };
 function tf(t, key, params) {
@@ -964,6 +988,37 @@ var CSS = [
   ".wdt-drag-handle:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4f6ef7);outline-offset:1px}",
   ".wdt-pin-btn.is-active{color:var(--dsw-alias-brand-primary,#4f6ef7)}",
   ".wdt-pinned-badge{display:inline-flex;align-items:center;gap:3px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 12%,transparent);color:var(--dsw-alias-brand-primary,#4f6ef7)}",
+  ".wdt-summary{border-radius:var(--dsw-radius-lg,14px);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 5%,transparent);border:.5px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 22%,transparent);padding:9px 12px;display:flex;flex-direction:column;gap:6px}",
+  ".wdt-summary-head{display:flex;align-items:center;gap:6px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#5c6570);font-weight:600}",
+  ".wdt-summary-title{color:var(--dsw-alias-label-primary,#1f2328)}",
+  ".wdt-summary-meta{font-size:11px;font-weight:500;color:var(--dsw-alias-label-tertiary,#8b93a1);padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.08))}",
+  ".wdt-summary-saved{font-size:11px;font-weight:500;color:var(--dsw-alias-state-success-primary,#1f9d5c)}",
+  ".wdt-summary-spacer{flex:1}",
+  ".wdt-summary-input{width:100%;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3,#d8dbe0);border-radius:9px;background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:13px;line-height:20px;padding:6px 9px;resize:vertical;min-height:56px;outline:none;display:block}",
+  ".wdt-summary-input:focus{border-color:var(--dsw-alias-brand-primary,#4f6ef7);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 18%,transparent)}",
+  ".wdt-summary-input::placeholder{color:var(--dsw-alias-label-dimmed,#a3a9b3)}",
+  ".wdt-trace{border-radius:var(--dsw-radius-lg,14px);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.05));border:.5px dashed var(--dsw-alias-border-l3,#d8dbe0);padding:8px 12px;display:flex;flex-direction:column;gap:4px}",
+  ".wdt-trace-head{display:flex;align-items:center;gap:6px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#5c6570);font-weight:600}",
+  ".wdt-trace-count{font-size:11px;font-weight:500;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
+  ".wdt-trace-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}",
+  ".wdt-trace-item{display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary,#1f2328);word-break:break-word}",
+  ".wdt-trace-time{flex:none;min-width:36px;font-variant-numeric:tabular-nums;font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
+  ".wdt-trace-dot{flex:none;width:6px;height:6px;margin-top:6px;border-radius:50%;background:var(--dsw-alias-border-l2,#c4c9d2)}",
+  '.wdt-trace-dot[data-status="doing"]{background:var(--dsw-alias-brand-primary,#4f6ef7)}',
+  '.wdt-trace-dot[data-status="done"]{background:var(--dsw-alias-state-success-primary,#1f9d5c)}',
+  '.wdt-trace-item[data-kind="fix"] .wdt-trace-dot{display:none}',
+  '.wdt-trace-item[data-kind="fix"] .wdt-trace-text{color:var(--dsw-alias-label-secondary,#5c6570)}',
+  ".wdt-trace-text{flex:1;min-width:0}",
+  ".wdt-trace-empty-text{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b93a1)}",
+  ".wdt-cal-summary{display:flex;flex-direction:column;gap:3px;padding:7px 9px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 6%,transparent);border:.5px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 20%,transparent)}",
+  ".wdt-cal-summary-label{font-size:11px;line-height:16px;font-weight:600;color:var(--dsw-alias-label-secondary,#5c6570)}",
+  ".wdt-cal-summary-text{margin:0;font-size:12px;line-height:18px;white-space:pre-wrap;color:var(--dsw-alias-label-primary,#1f2328);max-height:120px;overflow-y:auto}",
+  ".wdt-cal-traces{display:flex;flex-direction:column;gap:3px;max-height:150px;overflow-y:auto}",
+  ".wdt-rem-summary{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#d8dbe0);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 5%,transparent)}",
+  ".wdt-rem-summary-head{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary,#1f2328)}",
+  ".wdt-rem-summary-saved{font-size:11px;font-weight:500;color:var(--dsw-alias-state-success-primary,#1f9d5c)}",
+  ".wdt-rem-summary-input{min-height:64px;resize:vertical;font-size:12.5px}",
+  ".wdt-rem-summary-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}",
   "@media (max-width:640px){.wdt-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wdt-week{gap:2px}.wdt-day{width:36px}}",
   "@media (prefers-reduced-motion:reduce){.wdt-panel *,.wdt-panel *::before,.wdt-panel *::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}"
 ].join("\n");
@@ -1192,6 +1247,93 @@ function consumePendingReport() {
   const w = pendingReportWeek;
   pendingReportWeek = null;
   return w;
+}
+
+// lib/journal.js
+var STATUS_LABEL = { todo: "待办", doing: "进行中", done: "已完成" };
+function pad22(n) {
+  return String(n).padStart(2, "0");
+}
+function localDateOf(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${pad22(d.getMonth() + 1)}-${pad22(d.getDate())}`;
+}
+function hhmmOf(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${pad22(d.getHours())}:${pad22(d.getMinutes())}`;
+}
+function dayTraces(items, date) {
+  const events = [];
+  const list = Array.isArray(items) ? items : [];
+  for (const it of list) {
+    if (!it || typeof it !== "object") continue;
+    const hist = Array.isArray(it.history) ? it.history : [];
+    let prev = null;
+    for (const h2 of hist) {
+      if (!h2 || !h2.at) continue;
+      if (localDateOf(h2.at) === date) {
+        events.push({
+          kind: "item",
+          at: h2.at,
+          itemId: it.id,
+          title: it.title,
+          project: it.project || "",
+          date: it.date,
+          status: h2.status || it.status,
+          progress: typeof h2.progress === "number" ? h2.progress : Number(it.progress) || 0,
+          prevProgress: prev ? Number(prev.progress) || 0 : null,
+          note: h2.note || ""
+        });
+      }
+      prev = h2;
+    }
+    if (!hist.length && it.createdAt && localDateOf(it.createdAt) === date) {
+      events.push({
+        kind: "item",
+        at: it.createdAt,
+        itemId: it.id,
+        title: it.title,
+        project: it.project || "",
+        date: it.date,
+        status: it.status,
+        progress: Number(it.progress) || 0,
+        prevProgress: null,
+        note: "",
+        created: true
+      });
+    }
+    for (const node of Array.isArray(it.fixNodes) ? it.fixNodes : []) {
+      if (!node || !node.at || localDateOf(node.at) !== date) continue;
+      events.push({
+        kind: "fix",
+        at: node.at,
+        itemId: it.id,
+        title: it.title,
+        project: it.project || "",
+        date: it.date,
+        status: it.status,
+        progress: Number(it.progress) || 0,
+        note: "",
+        text: node.text || ""
+      });
+    }
+  }
+  events.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+  return events;
+}
+function traceLine(e) {
+  if (!e) return "";
+  const time = hhmmOf(e.at);
+  if (e.kind === "fix") return `${time} 「${e.title}」 修复过程：${e.text || ""}`;
+  const label = STATUS_LABEL[e.status] || e.status || "";
+  const prev = e.prevProgress;
+  const delta = prev !== null && prev !== void 0 && prev !== e.progress ? `${prev}%→${e.progress}%` : `${e.progress}%`;
+  const note = e.note ? ` — ${e.note}` : "";
+  return `${time} 「${e.title}」 ${label} ${delta}${note}`;
 }
 
 // src/client/components/forms.js
@@ -2377,6 +2519,140 @@ function NoteBox({ t, date, value, onSave }) {
     })
   );
 }
+function DaySummaryBox({ t, date, value, traceCount, busy, onSave, onDraft }) {
+  const [draft, setDraft] = useState(value || "");
+  const [saved, setSaved] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const ref = useRef(null);
+  const dirtyRef = useRef(false);
+  const cancelRef = useRef(false);
+  useEffect(() => {
+    setDraft(value || "");
+    dirtyRef.current = false;
+  }, [date, value]);
+  useEffect(() => {
+    setSaved(false);
+  }, [date]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.max(56, el.scrollHeight) + "px";
+  }, [draft, date]);
+  const saveNow = () => {
+    const v = draft.trim();
+    if (v === String(value || "").trim()) {
+      dirtyRef.current = false;
+      setSaved(true);
+      return;
+    }
+    Promise.resolve(onSave(v)).then((ok) => {
+      if (ok !== false) {
+        dirtyRef.current = false;
+        setSaved(true);
+      }
+    });
+  };
+  const commit = () => {
+    if (cancelRef.current) {
+      cancelRef.current = false;
+      return;
+    }
+    if (!dirtyRef.current) return;
+    saveNow();
+  };
+  const generate = async () => {
+    if (drafting || busy) return;
+    setDrafting(true);
+    try {
+      const text = await onDraft(date);
+      if (typeof text === "string" && text) {
+        setDraft(text);
+        dirtyRef.current = true;
+        setSaved(false);
+      }
+    } finally {
+      setDrafting(false);
+    }
+  };
+  return h(
+    "div",
+    { className: "wdt-summary" },
+    h(
+      "div",
+      { className: "wdt-summary-head" },
+      h(Icon, { name: "note", size: 13 }),
+      h("span", { className: "wdt-summary-title" }, t("daySummaryLabel")),
+      traceCount ? h("span", { className: "wdt-summary-meta" }, tf(t, "traceCountBadge", { n: traceCount })) : null,
+      saved ? h("span", { className: "wdt-summary-saved" }, t("summarySaved")) : null,
+      h("span", { className: "wdt-summary-spacer" }),
+      h(
+        "button",
+        { type: "button", className: "wdt-btn wdt-btn-ghost wdt-btn-sm", disabled: !!busy || drafting, onClick: generate },
+        drafting ? t("summaryDrafting") : t("summaryDraft")
+      ),
+      h("button", { type: "button", className: "wdt-btn wdt-btn-soft wdt-btn-sm", disabled: !!busy || drafting, onClick: saveNow }, t("summarySaveBtn"))
+    ),
+    h("textarea", {
+      ref,
+      className: "wdt-summary-input",
+      value: draft,
+      rows: 2,
+      placeholder: t("daySummaryPlaceholder"),
+      "aria-label": t("daySummaryAria"),
+      onChange: (e) => {
+        setDraft(e.target.value);
+        dirtyRef.current = true;
+        setSaved(false);
+      },
+      onBlur: commit,
+      onKeyDown: (e) => {
+        if (e.key === "Escape") {
+          cancelRef.current = true;
+          setDraft(value || "");
+          setSaved(false);
+          e.currentTarget.blur();
+        } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }
+    })
+  );
+}
+function traceBody(t, e) {
+  if (e.kind === "fix") return tf(t, "traceFix", { title: e.title, text: e.text || "" });
+  const status = t(e.status === "done" ? "statusDone" : e.status === "doing" ? "statusDoing" : "statusTodo");
+  const delta = e.prevProgress !== null && e.prevProgress !== void 0 && e.prevProgress !== e.progress ? `${e.prevProgress}%→${e.progress}%` : `${e.progress}%`;
+  return tf(t, "traceItem", { title: e.title, status, delta, note: e.note ? ` — ${e.note}` : "" });
+}
+function DayTrace({ t, events }) {
+  const list = Array.isArray(events) ? events : [];
+  return h(
+    "section",
+    { className: "wdt-trace" + (list.length ? "" : " wdt-trace-empty") },
+    h(
+      "div",
+      { className: "wdt-trace-head" },
+      h(Icon, { name: "clock", size: 13 }),
+      h("span", { className: "wdt-trace-title" }, t("traceTitle")),
+      list.length ? h("span", { className: "wdt-trace-count" }, tf(t, "traceCountBadge", { n: list.length })) : null
+    ),
+    list.length ? h(
+      "ol",
+      { className: "wdt-trace-list" },
+      list.map(
+        (e, i) => h(
+          "li",
+          { key: (e.at || "") + ":" + (e.kind || "") + ":" + (e.itemId || "") + ":" + i, className: "wdt-trace-item", "data-kind": e.kind || "item" },
+          h("span", { className: "wdt-trace-time" }, hhmmOf(e.at)),
+          h("span", { className: "wdt-trace-dot", "data-status": e.status }),
+          h("span", { className: "wdt-trace-text" }, traceBody(t, e))
+        )
+      )
+    ) : h("p", { className: "wdt-trace-empty-text" }, t("traceEmpty"))
+  );
+}
 function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTitle, showDate, onNotice }) {
   const [progress, setProgress] = useState(item.progress);
   const [note, setNote] = useState("");
@@ -2448,12 +2724,49 @@ function ReminderItemRow({ t, item, busy, onQuickUpdate, onPostpone, postponeTit
 
 // src/client/components/reminders.js
 var SNOOZE_CHOICES = [10, 30, 60];
-function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice }) {
+function ReminderDialog({ t, reminder, items, overdue, report, summary, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice, onSaveSummary, onDraftSummary }) {
   const [customMin, setCustomMin] = useState("15");
   const customValue = Number(customMin);
   const customValid = customMin !== "" && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440;
   const kind = reminder.kind;
   const isWeekly = kind === "weekly";
+  const isEvening = kind === "evening";
+  const [summaryText, setSummaryText] = useState(summary || "");
+  const [summarySaved, setSummarySaved] = useState(false);
+  const [summaryDrafting, setSummaryDrafting] = useState(false);
+  const summaryDirty = isEvening && String(summaryText || "").trim() !== String(summary || "").trim();
+  const saveSummary = async () => {
+    if (typeof onSaveSummary !== "function") return true;
+    const ok = await onSaveSummary(summaryText);
+    if (ok !== false) setSummarySaved(true);
+    return ok !== false;
+  };
+  const flushSummary = async () => {
+    if (!summaryDirty) return true;
+    return saveSummary();
+  };
+  const generateSummaryDraft = async () => {
+    if (summaryDrafting || typeof onDraftSummary !== "function") return;
+    setSummaryDrafting(true);
+    try {
+      const text = await onDraftSummary(reminder.date);
+      if (typeof text === "string" && text) {
+        setSummaryText(text);
+        setSummarySaved(false);
+      }
+    } finally {
+      setSummaryDrafting(false);
+    }
+  };
+  const safeAck = async () => {
+    if (await flushSummary()) onAck(reminder.id);
+  };
+  const safeGoToday = async () => {
+    if (await flushSummary()) onGoToday(reminder.id);
+  };
+  const safeSilence = async () => {
+    if (await flushSummary()) onSilence(reminder.id);
+  };
   const titleKey = kind === "morning" ? "reminderMorningTitle" : kind === "evening" ? "reminderEveningTitle" : "reminderWeeklyTitle";
   const iconName = kind === "morning" ? "clock" : kind === "evening" ? "note" : "calendar";
   const late = reminder.dueAt && reminder.firedAt && Date.parse(reminder.firedAt) - Date.parse(reminder.dueAt) > 5 * 60 * 1e3;
@@ -2537,14 +2850,52 @@ function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGo
         )
       );
     }
+    if (isEvening && typeof onSaveSummary === "function") {
+      body.push(
+        h(
+          "div",
+          { key: "summary", className: "wdt-rem-summary" },
+          h(
+            "div",
+            { className: "wdt-rem-summary-head" },
+            h(Icon, { name: "note", size: 13 }),
+            h("span", { className: "wdt-rem-summary-title" }, t("daySummaryLabel")),
+            h("div", { className: "wdt-spacer" }),
+            summarySaved && !summaryDirty ? h("span", { className: "wdt-rem-summary-saved" }, t("summarySaved")) : null
+          ),
+          h("textarea", {
+            className: "wdt-summary-input wdt-rem-summary-input",
+            rows: 3,
+            value: summaryText,
+            placeholder: t("daySummaryPlaceholder"),
+            "aria-label": t("daySummaryAria"),
+            disabled: busy,
+            onChange: (e) => {
+              setSummaryText(e.target.value);
+              setSummarySaved(false);
+            }
+          }),
+          h(
+            "div",
+            { className: "wdt-rem-summary-actions" },
+            h(
+              "button",
+              { type: "button", className: "wdt-btn wdt-btn-ghost wdt-btn-sm", disabled: busy || summaryDrafting, onClick: generateSummaryDraft },
+              summaryDrafting ? t("summaryDrafting") : t("summaryDraft")
+            ),
+            h("button", { type: "button", className: "wdt-btn wdt-btn-soft wdt-btn-sm", disabled: busy || summaryDrafting || !summaryDirty, onClick: saveSummary }, t("summarySaveBtn"))
+          )
+        )
+      );
+    }
     if (reminder.note) body.push(h("p", { key: "note", className: "wdt-rem-note" }, t("noteLabel") + "：" + reminder.note));
   }
   const foot = [
-    h("button", { key: "ack", type: "button", className: "wdt-btn wdt-btn-ghost", disabled: busy, onClick: () => onAck(reminder.id) }, t("reminderAck"))
+    h("button", { key: "ack", type: "button", className: "wdt-btn wdt-btn-ghost", disabled: busy, onClick: safeAck }, t("reminderAck"))
   ];
   if (typeof onSilence === "function") {
     foot.push(
-      h("button", { key: "mute", type: "button", className: "wdt-btn wdt-btn-ghost", disabled: busy, onClick: () => onSilence(reminder.id) }, t("reminderMuteToday"))
+      h("button", { key: "mute", type: "button", className: "wdt-btn wdt-btn-ghost", disabled: busy, onClick: safeSilence }, t("reminderMuteToday"))
     );
   }
   if (typeof onSnooze === "function") {
@@ -2595,7 +2946,7 @@ function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGo
     foot.push(
       h(
         "button",
-        { key: "go", type: "button", className: "wdt-btn wdt-btn-primary", onClick: () => onGoToday(reminder.id) },
+        { key: "go", type: "button", className: "wdt-btn wdt-btn-primary", onClick: safeGoToday },
         h(Icon, { name: "chevron-right", size: 14 }),
         h("span", null, kind === "evening" ? t("reminderLogProgress") : t("reminderGoToday"))
       )
@@ -2606,7 +2957,7 @@ function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGo
     {
       className: "wdt-overlay",
       onMouseDown: (e) => {
-        if (e.target === e.currentTarget && !busy) onAck(reminder.id);
+        if (e.target === e.currentTarget && !busy) safeAck();
       }
     },
     h(
@@ -2633,7 +2984,7 @@ function ReminderDialog({ t, reminder, items, overdue, report, busy, onAck, onGo
         ),
         h(
           "button",
-          { type: "button", className: "wdt-modal-close", title: t("reminderAck"), "aria-label": t("reminderAck"), onClick: () => onAck(reminder.id) },
+          { type: "button", className: "wdt-modal-close", title: t("reminderAck"), "aria-label": t("reminderAck"), onClick: safeAck },
           h(Icon, { name: "x", size: 15 })
         )
       ),
@@ -2760,6 +3111,16 @@ function ReminderHost({ t, onOpenPanel }) {
     [openPanel, runOp]
   );
   const quickUpdate = useCallback((id, patch) => runOp("update", { id, patch }), [runOp]);
+  const saveSummary = useCallback((date, text) => runOp("setSummary", { date, summary: text }), [runOp]);
+  const draftSummary = useCallback(async (date) => {
+    try {
+      const body = await apiOp("summaryDraft", { date });
+      return body && body.result && body.result.text || "";
+    } catch (e) {
+      flash(e && e.message || String(e));
+      return "";
+    }
+  }, [flash]);
   const postpone = useCallback(
     async (id, toDate) => {
       setBusy(true);
@@ -2791,6 +3152,8 @@ function ReminderHost({ t, onOpenPanel }) {
   const liveItemsOrNull = data && Array.isArray(data.items) ? liveItems : null;
   const liveOverdueOrNull = data && Array.isArray(data.items) ? liveOverdue : null;
   const report = reminder && reminder.kind === "weekly" && data && data.reports ? data.reports[reminder.weekStart] : null;
+  const savedSummaries = data && data.summaries && typeof data.summaries === "object" ? data.summaries : {};
+  const summaryValue = reminder ? reminder.kind === "evening" ? savedSummaries[reminder.date] !== void 0 ? savedSummaries[reminder.date] : reminder.summary || "" : "" : "";
   return h(
     import_react.default.Fragment,
     null,
@@ -2801,6 +3164,7 @@ function ReminderHost({ t, onOpenPanel }) {
       items: liveItemsOrNull,
       overdue: liveOverdueOrNull,
       report,
+      summary: summaryValue,
       busy,
       onAck: ack,
       onGoToday: goToday,
@@ -2809,7 +3173,9 @@ function ReminderHost({ t, onOpenPanel }) {
       onNotice: flash,
       onPostpone: postpone,
       onSnooze: snooze,
-      onSilence: silence
+      onSilence: silence,
+      onSaveSummary: (text) => saveSummary(reminder.date, text),
+      onDraftSummary: draftSummary
     }) : null,
     toast ? h("div", { className: "wdt-global-toast", role: "alert" }, toast) : null
   );
@@ -3214,7 +3580,7 @@ function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
     )
   );
 }
-function CalendarModal({ t, selectedDate, today, dayInfo, items, onSelect, onClose }) {
+function CalendarModal({ t, selectedDate, today, dayInfo, items, summaries, traces, onSelect, onClose }) {
   const initial = parseDateStr(selectedDate || today);
   const [cursor, setCursor] = useState(() => ({ y: initial.getFullYear(), m: initial.getMonth() }));
   const [activeDate, setActiveDate] = useState(selectedDate || today);
@@ -3267,6 +3633,8 @@ function CalendarModal({ t, selectedDate, today, dayInfo, items, onSelect, onClo
   const activeItems = sortForDisplay((items || EMPTY_ARR).filter((it) => it.date === activeDate));
   const activeStats = computeStats(activeItems);
   const activeWeekday = weekdayShort(t, activeDate);
+  const activeSummary = summaries && summaries[activeDate] ? String(summaries[activeDate]).trim() : "";
+  const activeTraces = traces && Array.isArray(traces[activeDate]) ? traces[activeDate] : [];
   return h(
     "div",
     {
@@ -3324,7 +3692,30 @@ function CalendarModal({ t, selectedDate, today, dayInfo, items, onSelect, onClo
                 typeof it.progress === "number" ? h("span", { className: "wdt-cal-item-progress" }, `${it.progress}%`) : null
               )
             )
-          ) : h("p", { className: "wdt-rem-note" }, t("calendarEmptyDay"))
+          ) : h("p", { className: "wdt-rem-note" }, t("calendarEmptyDay")),
+          activeSummary ? h(
+            "div",
+            { className: "wdt-cal-summary" },
+            h("span", { className: "wdt-cal-summary-label" }, t("daySummaryLabel")),
+            h("p", { className: "wdt-cal-summary-text" }, activeSummary)
+          ) : null,
+          activeTraces.length ? h(
+            "div",
+            { className: "wdt-cal-traces" },
+            h("span", { className: "wdt-cal-summary-label" }, tf(t, "traceCountBadge", { n: activeTraces.length })),
+            h(
+              "ol",
+              { className: "wdt-trace-list" },
+              activeTraces.map(
+                (e, i) => h(
+                  "li",
+                  { key: (e.at || "") + ":" + i, className: "wdt-trace-item", "data-kind": e.kind || "item" },
+                  h("span", { className: "wdt-trace-time" }, hhmmOf(e.at)),
+                  h("span", { className: "wdt-trace-text" }, traceLine(e))
+                )
+              )
+            )
+          ) : null
         )
       )
     )
@@ -3561,6 +3952,7 @@ function TodoPanel({ t }) {
   );
   const allItems = data && Array.isArray(data.items) ? data.items : EMPTY_ARR;
   const notes = data && data.notes ? data.notes : EMPTY_OBJ;
+  const summaries = data && data.summaries && typeof data.summaries === "object" ? data.summaries : EMPTY_OBJ;
   const trashEntries = data && Array.isArray(data.trash) ? data.trash : EMPTY_ARR;
   useEffect(() => {
     const open = (week) => {
@@ -3576,6 +3968,26 @@ function TodoPanel({ t }) {
   }, []);
   const dayItems = useMemo(() => allItems.filter((it) => it.date === selectedDate), [allItems, selectedDate]);
   const dayStats = useMemo(() => computeStats(dayItems), [dayItems]);
+  const traceMap = useMemo(() => {
+    const dates = {};
+    const add = (d) => {
+      if (d) dates[d] = true;
+    };
+    for (const d of Object.keys(notes)) add(d);
+    for (const d of Object.keys(summaries)) add(d);
+    for (const it of allItems) {
+      if (!it) continue;
+      add(it.date);
+      for (const e of Array.isArray(it.history) ? it.history : []) add(e && localDateOf(e.at));
+      for (const n of Array.isArray(it.fixNodes) ? it.fixNodes : []) add(n && localDateOf(n.at));
+    }
+    const out = {};
+    for (const d of Object.keys(dates)) {
+      const events = dayTraces(allItems, d);
+      if (events.length) out[d] = events;
+    }
+    return out;
+  }, [allItems, notes, summaries]);
   const isSearching = query.trim().length > 0;
   const searched = useMemo(() => {
     if (!isSearching) return null;
@@ -3641,8 +4053,18 @@ function TodoPanel({ t }) {
       info.total += 1;
       if (it.status === "done") info.done += 1;
     }
+    for (const d of Object.keys(traceMap)) {
+      const info = map[d] || (map[d] = { total: 0, done: 0 });
+      info.trace = traceMap[d].length;
+    }
+    for (const d of Object.keys(summaries)) {
+      if (summaries[d] && String(summaries[d]).trim()) {
+        const info = map[d] || (map[d] = { total: 0, done: 0 });
+        info.summary = true;
+      }
+    }
     return map;
-  }, [allItems]);
+  }, [allItems, traceMap, summaries]);
   const toggleDone = useCallback(
     async (item) => {
       if (item.status === "done") {
@@ -3734,6 +4156,22 @@ function TodoPanel({ t }) {
       await runOp("setNote", { date: selectedDate, note });
     },
     [runOp, selectedDate]
+  );
+  const saveSummary = useCallback(
+    async (text) => runOp("setSummary", { date: selectedDate, summary: text }),
+    [runOp, selectedDate]
+  );
+  const draftSummary = useCallback(
+    async (date) => {
+      try {
+        const body = await apiOp("summaryDraft", { date });
+        return body && body.result && body.result.text || "";
+      } catch (e) {
+        flash("err", tf(t, "saveError", { msg: e && e.message ? e.message : String(e) }));
+        return "";
+      }
+    },
+    [flash, t]
   );
   const saveSettings = useCallback(
     async (draft) => {
@@ -3865,6 +4303,20 @@ function TodoPanel({ t }) {
   const content = [];
   if (data) {
     if (!isSearching) content.push(h(StatsRow, { key: "stats", t, stats: dayStats }));
+    if (!isSearching)
+      content.push(
+        h(DaySummaryBox, {
+          key: "summary",
+          t,
+          date: selectedDate,
+          value: summaries[selectedDate] || "",
+          traceCount: (traceMap[selectedDate] || EMPTY_ARR).length,
+          busy,
+          onSave: saveSummary,
+          onDraft: draftSummary
+        })
+      );
+    if (!isSearching) content.push(h(DayTrace, { key: "trace", t, events: traceMap[selectedDate] || EMPTY_ARR }));
     if (!isSearching) content.push(h(NoteBox, { key: "note", t, date: selectedDate, value: notes[selectedDate] || "", onSave: saveNote }));
     if (!isSearching && overdue.length) {
       content.push(
@@ -4250,6 +4702,8 @@ function TodoPanel({ t }) {
       today,
       dayInfo,
       items: allItems,
+      summaries,
+      traces: traceMap,
       onSelect: (d) => {
         setSelectedDate(d);
         setStatusFilter("all");

@@ -12,6 +12,7 @@ import {
   sortItems,
 } from './lib/store.js'
 import { formatAdded, formatCarried, formatItem, formatQuery, formatReordered, formatRestored, formatSettings, formatStats, formatUpdated, weekdayOf } from './lib/format.js'
+import { traceLine } from './lib/journal.js'
 
 export const name = 'workday-todos'
 
@@ -133,7 +134,7 @@ function buildTodayContext(store) {
       }
       if (overdue.length > 15) lines.push(`- …另有 ${overdue.length - 15} 项（可用 todo_day 查看）`)
     }
-    lines.push('使用提示：用户提到某事项的进展/完成/延期时，先在本清单核对是否有对应事项；有则用 todo_update（按 id）更新进度、状态或备注，不要用 todo_add 重复新建。Bug 修复过程中每完成一步，用 todo_update 的 addFixNode 追加一条修复过程节点（只追加不覆盖已有节点）。todo_carry_over 可把逾期未完成事项结转到今天。已删除的事项在回收站，可用 todo_restore 恢复。')
+    lines.push('使用提示：用户提到某事项的进展/完成/延期时，先在本清单核对是否有对应事项；有则用 todo_update（按 id）更新进度、状态或备注，不要用 todo_add 重复新建。Bug 修复过程中每完成一步，用 todo_update 的 addFixNode 追加一条修复过程节点（只追加不覆盖已有节点）。todo_carry_over 可把逾期未完成事项结转到今天。已删除的事项在回收站，可用 todo_restore 恢复。每日工作总结可用 todo_day_summary 查看/保存（传 draft:true 可基于当日留痕生成初稿）。')
     return lines.join('\n')
   } catch {
     return ''
@@ -295,7 +296,7 @@ function buildTools(deps) {
   const dayTool = {
     name: 'todo_day',
     description:
-      '查看某一天的工作待办总览：当日统计（事项总数、已完成、进行中、待办、平均完成度）、当日备注、全部事项（含项目/分支/链接/进度历史），以及此前尚未完成的遗留事项。' +
+      '查看某一天的工作待办总览：当日统计（事项总数、已完成、进行中、待办、平均完成度）、当日备注、每日工作总结、当日留痕（当天所有事项的进度记录与修复过程）、全部事项（含项目/分支/链接/进度历史），以及此前尚未完成的遗留事项。' +
       '用户问“今天的工作总结”“写一份日报”“昨天还有什么没做完”时调用。日期默认今天。',
     parameters: {
       type: 'object',
@@ -319,6 +320,8 @@ function buildTools(deps) {
         today,
         stats: result.stats[date] ?? computeStats([]),
         note: result.notes[date] ?? '',
+        summary: result.summaries[date] ?? '',
+        traces: result.traces[date] ?? [],
         items: result.items,
         overdue,
       }
@@ -326,12 +329,66 @@ function buildTools(deps) {
       const lines = [`【工作日报】${date} ${weekdayOf(date)}${date === today ? '（今天）' : ''}`]
       lines.push(`统计：${formatStats(payload.stats)}`)
       if (payload.note) lines.push(`备注：${payload.note}`)
+      if (payload.summary) {
+        lines.push('每日工作总结：')
+        for (const line of payload.summary.split(/\r?\n/)) {
+          const trimmed = line.trim()
+          if (trimmed) lines.push(`  ${trimmed}`)
+        }
+      }
       if (!result.items.length) lines.push('（当日没有待办事项）')
       result.items.forEach((it, i) => lines.push(formatItem(it, i + 1)))
+      if (payload.traces.length) {
+        lines.push('')
+        lines.push(`── 当日留痕（${payload.traces.length} 条）`)
+        for (const e of payload.traces) lines.push(`· ${traceLine(e)}`)
+      }
       if (overdue.length) {
         lines.push('')
         lines.push(`── 此前尚未完成（${overdue.length} 项）`)
         overdue.slice(0, 50).forEach((it, i) => lines.push(formatItem(it, i + 1)))
+      }
+      return lines.join('\n')
+    },
+  }
+
+  const summaryTool = {
+    name: 'todo_day_summary',
+    description:
+      '查看、生成初稿或保存某天的每日工作总结。当日留痕会自动汇总当天所有事项的进度记录与修复过程（包括已顺延到其他日期的事项）。' +
+      '当用户说“帮我写今天的工作总结/日报”“今天做了什么”“记录一下今天的总结”时调用：可先传 draft:true 获取基于当日留痕的初稿，结合用户口述完善后再传 summary 保存（summary 传空字符串表示清空）。日期默认今天。',
+    parameters: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: '日期，YYYY-MM-DD 或 today/yesterday/tomorrow，默认今天' },
+        summary: { type: 'string', description: '要保存的每日工作总结文本；省略则只查看，传空字符串清空' },
+        draft: { type: 'boolean', description: '为 true 时返回基于当日留痕自动生成的初稿（不保存）' },
+        format: { type: 'string', enum: ['text', 'json'], description: '输出格式，默认 text' },
+      },
+      required: [],
+    },
+    output: TEXT_OUTPUT,
+    execute: async (args) => {
+      const a = args && typeof args === 'object' ? args : {}
+      const store = getStore()
+      store.refresh()
+      const today = localDateString(store.now())
+      const date = normalizeDate(a.date, today)
+      let draft = ''
+      if (a.draft === true) draft = store.draftSummary(date)
+      if (a.summary !== undefined && a.summary !== null) store.setSummary(date, a.summary)
+      const result = store.query({ date })
+      const summary = result.summaries[date] ?? ''
+      const traces = result.traces[date] ?? []
+      if (a.format === 'json') {
+        return JSON.stringify({ date, summary, draft, traces, stats: result.stats[date] ?? computeStats([]) }, null, 2)
+      }
+      const lines = [`【每日工作总结】${date} ${weekdayOf(date)}${date === today ? '（今天）' : ''}`]
+      lines.push(summary ? `已保存的总结：\n${summary}` : '（尚未保存每日工作总结）')
+      if (draft) lines.push('', '基于当日留痕生成的初稿（修改后可通过 summary 参数保存）：', draft)
+      if (traces.length) {
+        lines.push('', `当日留痕（${traces.length} 条）：`)
+        for (const e of traces) lines.push(`· ${traceLine(e)}`)
       }
       return lines.join('\n')
     },
@@ -406,7 +463,7 @@ function buildTools(deps) {
   const reportTool = {
     name: 'todo_weekly_report',
     description:
-      '基于一周的待办事项与完成度生成或查看工作周报（Markdown 文本，含本周概览、按项目统计、逐项进展、每日记录与下周关注）。' +
+      '基于一周的待办事项与完成度生成或查看工作周报（Markdown 文本，含本周概览、按项目统计、逐项进展、每日记录（每日工作总结与当日留痕）与下周关注）。' +
       '当用户说“写周报”“生成本周周报”“看看上周的周报”“导出周报”时调用。week 默认 this（本周），可为 last（上周）或任意日期 YYYY-MM-DD（取所在周，周一至周日）。' +
       'generate=true（默认）会生成并保存该周周报快照；generate=false 仅基于当前数据预览。',
     parameters: {
@@ -517,7 +574,7 @@ function buildTools(deps) {
     },
   }
 
-  return [addTool, updateTool, queryTool, dayTool, settingsTool, reportTool, restoreTool, carryTool, reorderTool]
+  return [addTool, updateTool, queryTool, dayTool, summaryTool, settingsTool, reportTool, restoreTool, carryTool, reorderTool]
 }
 
 // ---------------------------------------------------------------------------
@@ -716,6 +773,14 @@ export function apply(ctx, config = {}) {
               case 'setNote':
                 result = s.setNote(payload.date, payload.note)
                 break
+              case 'setSummary':
+                result = s.setSummary(payload.date, payload.summary)
+                break
+              case 'summaryDraft': {
+                const date = normalizeDate(payload.date, localDateString(s.now()))
+                result = { date, text: s.draftSummary(date) }
+                break
+              }
               case 'settings':
                 result = { settings: s.updateSettings(payload) }
                 break

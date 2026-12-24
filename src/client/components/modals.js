@@ -3,6 +3,7 @@ import { tf } from '../i18n.js'
 import { pad2, parseDateStr, addDays, weekdayShort, fmtTime, computeStats, sortForDisplay } from '../utils.js'
 import { apiOp } from '../api.js'
 import { Icon } from '../icons.js'
+import { hhmmOf, traceLine } from '../../../lib/journal.js'
 import { React, h, useState, useEffect } from '../react.js'
 
 export function SettingsModal({ t, settings, busy, onSave, onClose }) {
@@ -420,7 +421,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
   )
 }
 
-export function CalendarModal({ t, selectedDate, today, dayInfo, items, onSelect, onClose }) {
+export function CalendarModal({ t, selectedDate, today, dayInfo, items, summaries, traces, onSelect, onClose }) {
   const initial = parseDateStr(selectedDate || today)
   const [cursor, setCursor] = useState(() => ({ y: initial.getFullYear(), m: initial.getMonth() }))
   const [activeDate, setActiveDate] = useState(selectedDate || today)
@@ -473,6 +474,8 @@ export function CalendarModal({ t, selectedDate, today, dayInfo, items, onSelect
   const activeItems = sortForDisplay((items || EMPTY_ARR).filter((it) => it.date === activeDate))
   const activeStats = computeStats(activeItems)
   const activeWeekday = weekdayShort(t, activeDate)
+  const activeSummary = summaries && summaries[activeDate] ? String(summaries[activeDate]).trim() : ''
+  const activeTraces = traces && Array.isArray(traces[activeDate]) ? traces[activeDate] : []
   return h(
     'div',
     {
@@ -533,6 +536,33 @@ export function CalendarModal({ t, selectedDate, today, dayInfo, items, onSelect
                 ),
               )
             : h('p', { className: 'wdt-rem-note' }, t('calendarEmptyDay')),
+          activeSummary
+            ? h(
+                'div',
+                { className: 'wdt-cal-summary' },
+                h('span', { className: 'wdt-cal-summary-label' }, t('daySummaryLabel')),
+                h('p', { className: 'wdt-cal-summary-text' }, activeSummary),
+              )
+            : null,
+          activeTraces.length
+            ? h(
+                'div',
+                { className: 'wdt-cal-traces' },
+                h('span', { className: 'wdt-cal-summary-label' }, tf(t, 'traceCountBadge', { n: activeTraces.length })),
+                h(
+                  'ol',
+                  { className: 'wdt-trace-list' },
+                  activeTraces.map((e, i) =>
+                    h(
+                      'li',
+                      { key: (e.at || '') + ':' + i, className: 'wdt-trace-item', 'data-kind': e.kind || 'item' },
+                      h('span', { className: 'wdt-trace-time' }, hhmmOf(e.at)),
+                      h('span', { className: 'wdt-trace-text' }, traceLine(e)),
+                    ),
+                  ),
+                ),
+              )
+            : null,
         ),
       ),
     ),
