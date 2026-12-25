@@ -172,7 +172,7 @@ export function ReminderDialog({ t, reminder, items, overdue, report, summary, s
             { className: 'wdt-rem-summary-actions' },
             h(
               'button',
-              { type: 'button', className: 'wdt-btn wdt-btn-ghost wdt-btn-sm', disabled: busy || summaryDrafting, onClick: generateSummaryDraft },
+              { type: 'button', className: 'wdt-btn wdt-btn-ghost wdt-btn-sm', disabled: busy || summaryDrafting, title: t('summaryDraftTitle'), onClick: generateSummaryDraft },
               summaryDrafting ? t('summaryDrafting') : t('summaryDraft'),
             ),
             h('button', { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: busy || summaryDrafting || !summaryDirty, onClick: saveSummary }, t('summarySaveBtn')),
@@ -426,7 +426,9 @@ export function ReminderHost({ t, onOpenPanel }) {
   const draftSummary = useCallback(async (date) => {
     try {
       const body = await apiOp('summaryDraft', { date })
-      return (body && body.result && body.result.text) || ''
+      const result = (body && body.result) || {}
+      if (result.warning) flash(result.warning)
+      return result.text || ''
     } catch (e) {
       flash((e && e.message) || String(e))
       return ''

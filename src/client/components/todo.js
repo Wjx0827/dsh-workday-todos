@@ -434,7 +434,7 @@ export function DaySummaryBox({ t, date, value, traceCount, busy, onSave, onDraf
       h('span', { className: 'wdt-summary-spacer' }),
       h(
         'button',
-        { type: 'button', className: 'wdt-btn wdt-btn-ghost wdt-btn-sm', disabled: !!busy || drafting, onClick: generate },
+        { type: 'button', className: 'wdt-btn wdt-btn-ghost wdt-btn-sm', disabled: !!busy || drafting, title: t('summaryDraftTitle'), onClick: generate },
         drafting ? t('summaryDrafting') : t('summaryDraft'),
       ),
       h('button', { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: !!busy || drafting, onClick: saveNow }, t('summarySaveBtn')),

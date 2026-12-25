@@ -54,6 +54,8 @@ const nodeGlobals = {
   clearInterval: 'readonly',
   queueMicrotask: 'readonly',
   fetch: 'readonly',
+  AbortController: 'readonly',
+  AbortSignal: 'readonly',
   structuredClone: 'readonly',
   Intl: 'readonly',
 }

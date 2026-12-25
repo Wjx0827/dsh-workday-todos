@@ -13,6 +13,7 @@ import {
 } from './lib/store.js'
 import { formatAdded, formatCarried, formatItem, formatQuery, formatReordered, formatRestored, formatSettings, formatStats, formatUpdated, weekdayOf } from './lib/format.js'
 import { traceLine } from './lib/journal.js'
+import { generateSummaryDraft } from './lib/summary.js'
 
 export const name = 'workday-todos'
 
@@ -144,7 +145,7 @@ function buildTodayContext(store) {
 }
 
 function buildTools(deps) {
-  const { getStore, getWorkingDirectory } = deps
+  const { getStore, getWorkingDirectory, generateSummaryDraft: draftWithModel } = deps
 
   const addTool = {
     name: 'todo_add',
@@ -358,13 +359,13 @@ function buildTools(deps) {
     name: 'todo_day_summary',
     description:
       '查看、生成初稿或保存某天的每日工作总结。当日留痕会自动汇总当天所有事项的进度记录（包括已顺延到其他日期的事项）。' +
-      '当用户说“帮我写今天的工作总结/日报”“今天做了什么”“记录一下今天的总结”时调用：可先传 draft:true 获取基于当日留痕的初稿，结合用户口述完善后再传 summary 保存（summary 传空字符串表示清空）。日期默认今天。',
+      '当用户说“帮我写今天的工作总结/日报”“今天做了什么”“记录一下今天的总结”时调用：可先传 draft:true 由模型根据当天待办与完成进度生成初稿（模型不可用时自动回退为规则初稿），结合用户口述完善后再传 summary 保存（summary 传空字符串表示清空）。日期默认今天。',
     parameters: {
       type: 'object',
       properties: {
         date: { type: 'string', description: '日期，YYYY-MM-DD 或 today/yesterday/tomorrow，默认今天' },
         summary: { type: 'string', description: '要保存的每日工作总结文本；省略则只查看，传空字符串清空' },
-        draft: { type: 'boolean', description: '为 true 时返回基于当日留痕自动生成的初稿（不保存）' },
+        draft: { type: 'boolean', description: '为 true 时返回由模型根据当天待办、完成度和留痕生成的初稿（不保存；模型不可用时回退为规则初稿）' },
         format: { type: 'string', enum: ['text', 'json'], description: '输出格式，默认 text' },
       },
       required: [],
@@ -377,17 +378,27 @@ function buildTools(deps) {
       const today = localDateString(store.now())
       const date = normalizeDate(a.date, today)
       let draft = ''
-      if (a.draft === true) draft = store.draftSummary(date)
+      let draftWarning = ''
+      if (a.draft === true) {
+        const generated = typeof draftWithModel === 'function'
+          ? await draftWithModel(date)
+          : { text: store.draftSummary(date) }
+        draft = generated.text
+        draftWarning = generated.warning || ''
+      }
       if (a.summary !== undefined && a.summary !== null) store.setSummary(date, a.summary)
       const result = store.query({ date })
       const summary = result.summaries[date] ?? ''
       const traces = result.traces[date] ?? []
       if (a.format === 'json') {
-        return JSON.stringify({ date, summary, draft, traces, stats: result.stats[date] ?? computeStats([]) }, null, 2)
+        return JSON.stringify({ date, summary, draft, ...(draftWarning ? { draftWarning } : {}), traces, stats: result.stats[date] ?? computeStats([]) }, null, 2)
       }
       const lines = [`【每日工作总结】${date} ${weekdayOf(date)}${date === today ? '（今天）' : ''}`]
       lines.push(summary ? `已保存的总结：\n${summary}` : '（尚未保存每日工作总结）')
-      if (draft) lines.push('', '基于当日留痕生成的初稿（修改后可通过 summary 参数保存）：', draft)
+      if (draft) {
+        lines.push('', '根据当天待办与完成进度生成的初稿（修改后可通过 summary 参数保存）：', draft)
+        if (draftWarning) lines.push(`（${draftWarning}）`)
+      }
       if (traces.length) {
         lines.push('', `当日留痕（${traces.length} 条）：`)
         for (const e of traces) lines.push(`· ${traceLine(e)}`)
@@ -662,6 +673,25 @@ export function apply(ctx, config = {}) {
   })
   const getWorkingDirectory = () => workingDirectory
 
+  // Draft a day's work summary with the user's default model. Services are
+  // read lazily so a host without an LLM still falls back to the rule draft.
+  const draftSummaryWithModel = async (date) => {
+    const s = getStore()
+    let llm = null
+    let selection = null
+    try {
+      llm = ctx.get('llm')
+    } catch {
+      llm = null
+    }
+    try {
+      selection = ctx.get('agentDefaultModel')?.currentSelection?.() ?? null
+    } catch {
+      selection = null
+    }
+    return generateSummaryDraft({ date, store: s, llm, selection })
+  }
+
   // Reminder scheduler: checks while the host is alive and catches up on
   // start-up when a reminder time passed while DSH was not running.
   const tick = () => {
@@ -683,7 +713,7 @@ export function apply(ctx, config = {}) {
   ctx.inject(['tools'], (c) => {
     c.effect(() => {
       const disposers = []
-      for (const tool of buildTools({ getStore, getWorkingDirectory })) {
+      for (const tool of buildTools({ getStore, getWorkingDirectory, generateSummaryDraft: draftSummaryWithModel })) {
         disposers.push(c.tools.register(tool))
       }
       return () => {
@@ -784,7 +814,7 @@ export function apply(ctx, config = {}) {
                 break
               case 'summaryDraft': {
                 const date = normalizeDate(payload.date, localDateString(s.now()))
-                result = { date, text: s.draftSummary(date) }
+                result = await draftSummaryWithModel(date)
                 break
               }
               case 'settings':

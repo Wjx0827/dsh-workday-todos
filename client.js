@@ -290,6 +290,7 @@ var DICT = {
     summarySaveBtn: "保存总结",
     summaryDraft: "生成初稿",
     summaryDrafting: "生成中…",
+    summaryDraftTitle: "由当前模型根据当天待办与完成进度生成初稿",
     traceTitle: "当日留痕",
     traceCountBadge: "{n} 条留痕",
     traceEmpty: "这一天还没有进度或完成记录",
@@ -528,6 +529,7 @@ var DICT = {
     summarySaveBtn: "Save summary",
     summaryDraft: "Draft summary",
     summaryDrafting: "Drafting…",
+    summaryDraftTitle: "Draft a summary with the current model from today's todos and progress",
     traceTitle: "Activity trace",
     traceCountBadge: "{n} entries",
     traceEmpty: "No progress or completion recorded on this day",
@@ -2514,7 +2516,7 @@ function DaySummaryBox({ t, date, value, traceCount, busy, onSave, onDraft }) {
       h("span", { className: "wdt-summary-spacer" }),
       h(
         "button",
-        { type: "button", className: "wdt-btn wdt-btn-ghost wdt-btn-sm", disabled: !!busy || drafting, onClick: generate },
+        { type: "button", className: "wdt-btn wdt-btn-ghost wdt-btn-sm", disabled: !!busy || drafting, title: t("summaryDraftTitle"), onClick: generate },
         drafting ? t("summaryDrafting") : t("summaryDraft")
       ),
       h("button", { type: "button", className: "wdt-btn wdt-btn-soft wdt-btn-sm", disabled: !!busy || drafting, onClick: saveNow }, t("summarySaveBtn"))
@@ -2805,7 +2807,7 @@ function ReminderDialog({ t, reminder, items, overdue, report, summary, sortMode
             { className: "wdt-rem-summary-actions" },
             h(
               "button",
-              { type: "button", className: "wdt-btn wdt-btn-ghost wdt-btn-sm", disabled: busy || summaryDrafting, onClick: generateSummaryDraft },
+              { type: "button", className: "wdt-btn wdt-btn-ghost wdt-btn-sm", disabled: busy || summaryDrafting, title: t("summaryDraftTitle"), onClick: generateSummaryDraft },
               summaryDrafting ? t("summaryDrafting") : t("summaryDraft")
             ),
             h("button", { type: "button", className: "wdt-btn wdt-btn-soft wdt-btn-sm", disabled: busy || summaryDrafting || !summaryDirty, onClick: saveSummary }, t("summarySaveBtn"))
@@ -3040,7 +3042,9 @@ function ReminderHost({ t, onOpenPanel }) {
   const draftSummary = useCallback(async (date) => {
     try {
       const body = await apiOp("summaryDraft", { date });
-      return body && body.result && body.result.text || "";
+      const result = body && body.result || {};
+      if (result.warning) flash(result.warning);
+      return result.text || "";
     } catch (e) {
       flash(e && e.message || String(e));
       return "";
@@ -4118,7 +4122,9 @@ function TodoPanel({ t }) {
     async (date) => {
       try {
         const body = await apiOp("summaryDraft", { date });
-        return body && body.result && body.result.text || "";
+        const result = body && body.result || {};
+        if (result.warning) flash("err", result.warning, { duration: 6e3 });
+        return result.text || "";
       } catch (e) {
         flash("err", tf(t, "saveError", { msg: e && e.message ? e.message : String(e) }));
         return "";

@@ -346,7 +346,9 @@ export function TodoPanel({ t }) {
     async (date) => {
       try {
         const body = await apiOp('summaryDraft', { date })
-        return (body && body.result && body.result.text) || ''
+        const result = (body && body.result) || {}
+        if (result.warning) flash('err', result.warning, { duration: 6000 })
+        return result.text || ''
       } catch (e) {
         flash('err', tf(t, 'saveError', { msg: e && e.message ? e.message : String(e) }))
         return ''

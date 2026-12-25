@@ -1,8 +1,8 @@
 {
   "name": "dsh-workday-todos",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "type": "module",
-  "description": "Workday todo tracking for DeepSeek Harness: per-item progress, project and git branch auto-fill, links and tags, bug records with a pre-written fix strategy (high-level plan steps) and expected fix date, daily work traces and summaries, reminders with repeat days, catch-up and overdue unfinished items, weekly reports, calendar, recycle bin, pinning, automatic/manual sorting.",
+  "description": "Workday todo tracking for DeepSeek Harness: per-item progress, project and git branch auto-fill, links and tags, bug records with a pre-written fix strategy (high-level plan steps) and expected fix date, daily work traces and model-generated work summary drafts, reminders with repeat days, catch-up and overdue unfinished items, weekly reports, calendar, recycle bin, pinning, automatic/manual sorting.",
   "license": "MIT",
   "author": "Wjx0827",
   "homepage": "https://github.com/Wjx0827/dsh-workday-todos#readme",
@@ -53,7 +53,7 @@
   ],
   "scripts": {
     "build": "node scripts/build-client.mjs",
-    "test": "node --test test/store.test.mjs test/reminders.test.mjs test/bug.test.mjs test/project.test.mjs test/journal.test.mjs",
+    "test": "node --test test/store.test.mjs test/reminders.test.mjs test/bug.test.mjs test/project.test.mjs test/journal.test.mjs test/summary.test.mjs",
     "lint": "eslint .",
     "check": "npm run lint && npm run build && npm test"
   },
