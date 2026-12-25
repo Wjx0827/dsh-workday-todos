@@ -13,7 +13,8 @@ import {
 } from './lib/store.js'
 import { formatAdded, formatCarried, formatItem, formatQuery, formatReordered, formatRestored, formatSettings, formatStats, formatUpdated, weekdayOf } from './lib/format.js'
 import { traceLine } from './lib/journal.js'
-import { generateSummaryDraft } from './lib/summary.js'
+import { generateSummaryDraft, generateWeeklyReport } from './lib/summary.js'
+import { weekStartOf } from './lib/report.js'
 
 export const name = 'workday-todos'
 
@@ -145,7 +146,7 @@ function buildTodayContext(store) {
 }
 
 function buildTools(deps) {
-  const { getStore, getWorkingDirectory, generateSummaryDraft: draftWithModel } = deps
+  const { getStore, getWorkingDirectory, generateSummaryDraft: draftWithModel, generateWeeklyReport: draftWeeklyWithModel } = deps
 
   const addTool = {
     name: 'todo_add',
@@ -479,9 +480,10 @@ function buildTools(deps) {
   const reportTool = {
     name: 'todo_weekly_report',
     description:
-      '基于一周的待办事项与完成度生成或查看工作周报（Markdown 文本，含本周概览、按项目统计、逐项进展、每日记录（每日工作总结与当日留痕）与下周关注）。' +
+      '基于一周的待办事项、完成度、进度留痕与每日总结生成或查看工作周报（Markdown 文本，含本周概览、主要进展、每日记录与下周关注）。' +
+      'generate=true 时由当前默认模型根据本周完成情况撰写周报并保存（模型不可用时自动回退为规则版并在结果中提示）；generate=false 仅返回基于当前数据的规则实时预览（不保存、不调用模型）。' +
       '当用户说“写周报”“生成本周周报”“看看上周的周报”“导出周报”时调用。week 默认 this（本周），可为 last（上周）或任意日期 YYYY-MM-DD（取所在周，周一至周日）。' +
-      'generate=true（默认）会生成并保存该周周报快照；generate=false 仅基于当前数据预览。',
+      'generate 默认 true，会生成并保存该周周报快照。',
     parameters: {
       type: 'object',
       properties: {
@@ -499,7 +501,7 @@ function buildTools(deps) {
       const week = a.week === undefined || a.week === null ? 'this' : a.week
       const generate = a.generate !== false
       const report = generate
-        ? store.generateReport(week, { trigger: 'manual' })
+        ? await draftWeeklyWithModel(week, { trigger: 'manual' })
         : store.getReport(week).live
       if (a.format === 'json') return JSON.stringify(report, null, 2)
       return report.content
@@ -673,10 +675,9 @@ export function apply(ctx, config = {}) {
   })
   const getWorkingDirectory = () => workingDirectory
 
-  // Draft a day's work summary with the user's default model. Services are
-  // read lazily so a host without an LLM still falls back to the rule draft.
-  const draftSummaryWithModel = async (date) => {
-    const s = getStore()
+  // Read the user's default model lazily so a host without an LLM still falls
+  // back to the rule-based drafts.
+  const currentModel = () => {
     let llm = null
     let selection = null
     try {
@@ -689,18 +690,57 @@ export function apply(ctx, config = {}) {
     } catch {
       selection = null
     }
-    return generateSummaryDraft({ date, store: s, llm, selection })
+    return { llm, selection }
+  }
+
+  // Draft a day's work summary with the user's default model.
+  const draftSummaryWithModel = async (date) => {
+    const s = getStore()
+    return generateSummaryDraft({ date, store: s, ...currentModel() })
+  }
+
+  // Generate and persist a weekly report with the user's default model.
+  const draftWeeklyWithModel = async (week, { trigger = 'manual' } = {}) => {
+    const s = getStore()
+    const now = s.now()
+    const weekStart = s.resolveWeekStart(week, now)
+    const report = await generateWeeklyReport({ weekStart, store: s, trigger, now, ...currentModel() })
+    return s.saveReport(weekStart, report, { now })
   }
 
   // Reminder scheduler: checks while the host is alive and catches up on
   // start-up when a reminder time passed while DSH was not running.
-  const tick = () => {
+  let ticking = false
+  const tick = async () => {
+    if (ticking) return
+    ticking = true
     try {
       const s = getStore()
       s.refresh()
-      s.tickReminders()
+      // A due weekly reminder gets a model-written report before it fires, so
+      // the reminder dialog opens with the final report already in place.
+      const due = s.dueReminderOccurrences()
+      const preparedReports = {}
+      for (const occ of due) {
+        if (occ.kind !== 'weekly') continue
+        const weekStart = weekStartOf(occ.date)
+        try {
+          preparedReports[weekStart] = await generateWeeklyReport({
+            weekStart,
+            store: s,
+            trigger: 'auto',
+            now: s.now(),
+            ...currentModel(),
+          })
+        } catch (err) {
+          console.error(`[workday-todos] weekly report generation failed: ${err?.message ?? err}`)
+        }
+      }
+      s.tickReminders(s.now(), { preparedReports })
     } catch (err) {
       console.error(`[workday-todos] reminder tick failed: ${err?.message ?? err}`)
+    } finally {
+      ticking = false
     }
   }
   ctx.effect(() => {
@@ -713,7 +753,12 @@ export function apply(ctx, config = {}) {
   ctx.inject(['tools'], (c) => {
     c.effect(() => {
       const disposers = []
-      for (const tool of buildTools({ getStore, getWorkingDirectory, generateSummaryDraft: draftSummaryWithModel })) {
+      for (const tool of buildTools({
+        getStore,
+        getWorkingDirectory,
+        generateSummaryDraft: draftSummaryWithModel,
+        generateWeeklyReport: draftWeeklyWithModel,
+      })) {
         disposers.push(c.tools.register(tool))
       }
       return () => {
@@ -822,7 +867,7 @@ export function apply(ctx, config = {}) {
                 break
               case 'report': {
                 const week = payload.week ?? 'this'
-                if (payload.generate === true) s.generateReport(week, { trigger: 'manual' })
+                if (payload.generate === true) await draftWeeklyWithModel(week, { trigger: 'manual' })
                 result = { ...s.getReport(week), weeks: s.listReports() }
                 break
               }

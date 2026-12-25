@@ -301,6 +301,11 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
     }
   }
   const content = view ? (view.stored ? view.stored.content : view.live ? view.live.content : '') : ''
+  const sourceNotes = []
+  if (view && view.stored) {
+    if (view.stored.source === 'llm') sourceNotes.push(tf(t, 'reportByModel', { model: view.stored.model || '' }))
+    if (view.stored.warning) sourceNotes.push(view.stored.warning)
+  }
   const copy = async () => {
     if (!content) return
     try {
@@ -351,10 +356,10 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
     h(
       'div',
       { key: 'nav', className: 'wdt-report-nav' },
-      h('button', { type: 'button', className: 'wdt-nav-btn', disabled: loading, title: t('reportPrevWeek'), 'aria-label': t('reportPrevWeek'), onClick: () => shiftWeek(-1) }, h(Icon, { name: 'chevron-left', size: 15 })),
+      h('button', { type: 'button', className: 'wdt-nav-btn', disabled: loading || working, title: t('reportPrevWeek'), 'aria-label': t('reportPrevWeek'), onClick: () => shiftWeek(-1) }, h(Icon, { name: 'chevron-left', size: 15 })),
       h('span', { className: 'wdt-report-nav-label' }, view ? tf(t, 'reportWeekRange', { from: view.weekStart, to: view.weekEnd }) : '…'),
-      h('button', { type: 'button', className: 'wdt-nav-btn', disabled: loading, title: t('reportNextWeek'), 'aria-label': t('reportNextWeek'), onClick: () => shiftWeek(1) }, h(Icon, { name: 'chevron-right', size: 15 })),
-      h('button', { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: loading || week === 'this', onClick: () => setWeek('this') }, t('reportThisWeekJump')),
+      h('button', { type: 'button', className: 'wdt-nav-btn', disabled: loading || working, title: t('reportNextWeek'), 'aria-label': t('reportNextWeek'), onClick: () => shiftWeek(1) }, h(Icon, { name: 'chevron-right', size: 15 })),
+      h('button', { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: loading || working || week === 'this', onClick: () => setWeek('this') }, t('reportThisWeekJump')),
     ),
   )
   if (weeks.length) {
@@ -370,6 +375,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
               key: wk.weekStart,
               type: 'button',
               className: 'wdt-chip',
+              disabled: working,
               title: wk.generatedAt ? tf(t, 'reportSavedAt', { time: fmtTime(wk.generatedAt) }) : '',
               'aria-pressed': !!(view && view.weekStart === wk.weekStart),
               onClick: () => setWeek(wk.weekStart),
@@ -387,7 +393,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
       tabs.map(([value, key]) =>
         h(
           'button',
-          { key: value, type: 'button', className: 'wdt-chip', 'aria-pressed': week === value, onClick: () => setWeek(value) },
+          { key: value, type: 'button', className: 'wdt-chip', disabled: working, 'aria-pressed': week === value, onClick: () => setWeek(value) },
           t(key),
         ),
       ),
@@ -396,7 +402,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
   )
   if (loading) body.push(h('div', { key: 'loading', className: 'wdt-loading' }, h('span', { className: 'wdt-spinner' }), h('span', null, t('reportLoading'))))
   else if (error) body.push(h('div', { key: 'error', className: 'wdt-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error)))
-  else if (view)
+  else if (view) {
     body.push(
       h(
         'pre',
@@ -404,6 +410,8 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
         content || t('reportEmpty'),
       ),
     )
+    if (sourceNotes.length) body.push(h('div', { key: 'source', className: 'wdt-rem-note wdt-report-note' }, sourceNotes.join(' · ')))
+  }
   const foot = [
     h('button', { key: 'close', type: 'button', className: 'wdt-btn wdt-btn-ghost', onClick: onClose }, t('close')),
     h('button', { key: 'copy', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: !content, onClick: copy }, t('reportCopy')),
@@ -412,7 +420,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
       'button',
       { key: 'gen', type: 'button', className: 'wdt-btn wdt-btn-primary', disabled: busy || working || loading, onClick: generate },
       h(Icon, { name: 'refresh', size: 14 }),
-      h('span', null, saved ? t('reportRegenerate') : t('reportGenerate')),
+      h('span', null, working ? t('reportGenerating') : saved ? t('reportRegenerate') : t('reportGenerate')),
     ),
   ]
   return h(

@@ -87,6 +87,12 @@ export function ReminderDialog({ t, reminder, items, overdue, report, summary, s
         content ? content.slice(0, 2600) + (content.length > 2600 ? '\n…' : '') : t('reportEmpty'),
       ),
     )
+    if (report) {
+      const notes = []
+      if (report.source === 'llm') notes.push(tf(t, 'reportByModel', { model: report.model || '' }))
+      if (report.warning) notes.push(report.warning)
+      if (notes.length) body.push(h('div', { key: 'report-note', className: 'wdt-rem-note' }, notes.join(' · ')))
+    }
   } else {
     body.push(
       h(
