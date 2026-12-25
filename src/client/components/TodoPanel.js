@@ -159,7 +159,6 @@ export function TodoPanel({ t }) {
       if (!it) continue
       add(it.date)
       for (const e of Array.isArray(it.history) ? it.history : []) add(e && localDateOf(e.at))
-      for (const n of Array.isArray(it.fixNodes) ? it.fixNodes : []) add(n && localDateOf(n.at))
     }
     const out = {}
     for (const d of Object.keys(dates)) {

@@ -51,7 +51,7 @@ export function TodoCard({
   const bug = isBugItem(item)
   const fixDue = typeof item.fixDue === 'string' ? item.fixDue.trim() : ''
   const fixOverdue = !!fixDue && !done && fixDue < todayStr()
-  const fixNodes = Array.isArray(item.fixNodes) ? item.fixNodes.filter((n) => n && typeof n.text === 'string' && n.text.trim()) : []
+  const fixStrategySteps = typeof item.fixStrategy === 'string' ? item.fixStrategy.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : []
   const statusLabel = (s) => t(s === 'done' ? 'statusDone' : s === 'doing' ? 'statusDoing' : 'statusTodo')
 
   const metaChips = []
@@ -215,22 +215,15 @@ export function TodoCard({
         metaChips,
       ),
       item.detail ? h('p', { className: 'wdt-card-detail' }, item.detail) : null,
-      fixNodes.length
+      fixStrategySteps.length
         ? h(
             'div',
-            { className: 'wdt-fix-row wdt-fix-nodes-row' },
-            h('span', { className: 'wdt-fix-label' }, t('fixNodesLabel')),
+            { className: 'wdt-fix-row wdt-fix-strategy-row' },
+            h('span', { className: 'wdt-fix-label' }, t('fixStrategyLabel')),
             h(
               'ol',
-              { className: 'wdt-fix-nodes' },
-              fixNodes.map((node, i) =>
-                h(
-                  'li',
-                  { key: node.id || i, className: 'wdt-fix-node' },
-                  h('span', { className: 'wdt-fix-node-time' }, node.at ? fmtTime(node.at) : ''),
-                  h('span', { className: 'wdt-fix-node-text' }, node.text),
-                ),
-              ),
+              { className: 'wdt-fix-steps' },
+              fixStrategySteps.map((step, i) => h('li', { key: i, className: 'wdt-fix-step' }, step)),
             ),
           )
         : null,
@@ -475,7 +468,6 @@ export function DaySummaryBox({ t, date, value, traceCount, busy, onSave, onDraf
 }
 
 function traceBody(t, e) {
-  if (e.kind === 'fix') return tf(t, 'traceFix', { title: e.title, text: e.text || '' })
   const status = t(e.status === 'done' ? 'statusDone' : e.status === 'doing' ? 'statusDoing' : 'statusTodo')
   const delta = e.prevProgress !== null && e.prevProgress !== undefined && e.prevProgress !== e.progress ? `${e.prevProgress}%→${e.progress}%` : `${e.progress}%`
   return tf(t, 'traceItem', { title: e.title, status, delta, note: e.note ? ` — ${e.note}` : '' })

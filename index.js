@@ -122,6 +122,7 @@ function buildTodayContext(store) {
         if (it.project) bits.push(`项目: ${it.project}`)
         if (it.branch) bits.push(`分支: ${it.branch}`)
         if (it.fixDue) bits.push(`修复时间: ${it.fixDue}${it.status !== 'done' && it.fixDue < today ? '（已逾期）' : ''}`)
+        if (it.fixStrategy) bits.push(`修复策略: ${it.fixStrategy.split('\n').join(' / ')}`)
         if (it.carriedFrom) bits.push(`顺延自 ${it.carriedFrom}`)
         lines.push(`- 「${it.title}」 ${bits.join(' ｜ ')}`)
       }
@@ -135,7 +136,7 @@ function buildTodayContext(store) {
       }
       if (overdue.length > 15) lines.push(`- …另有 ${overdue.length - 15} 项（可用 todo_day 查看）`)
     }
-    lines.push('使用提示：用户提到某事项的进展/完成/延期时，先在本清单核对是否有对应事项；有则用 todo_update（按 id）更新进度、状态或备注，不要用 todo_add 重复新建。Bug 修复过程中每完成一步，用 todo_update 的 addFixNode 追加一条修复过程节点（只追加不覆盖已有节点）。todo_carry_over 可把逾期未完成事项结转到今天。已删除的事项在回收站，可用 todo_restore 恢复。每日工作总结可用 todo_day_summary 查看/保存（传 draft:true 可基于当日留痕生成初稿）。')
+    lines.push('使用提示：用户提到某事项的进展/完成/延期时，先在本清单核对是否有对应事项；有则用 todo_update（按 id）更新进度、状态或备注，不要用 todo_add 重复新建。Bug 的修复策略是提前记录的高层修复步骤（如“先调研 / 在 unknown 落地代码 / 再分别改对应提示词”），用 todo_update 的 fixStrategy 整体更新（每行一步），不是修复过程的详细流水账。todo_carry_over 可把逾期未完成事项结转到今天。已删除的事项在回收站，可用 todo_restore 恢复。每日工作总结可用 todo_day_summary 查看/保存（传 draft:true 可基于当日留痕生成初稿）。')
     return lines.join('\n')
   } catch {
     return ''
@@ -153,7 +154,7 @@ function buildTools(deps) {
       'project 与 branch 默认从当前会话工作区自动探测（无需向用户追问分支）；用户明确说了分支或项目时以用户为准。' +
       'pinned=true 可把事项置顶（置顶事项固定显示在当天列表最前）。' +
       '同一日期下标题相同的待办会合并更新而不是重复新增。返回每个事项的 id，后续更新、查询会用到。' +
-      '记录 Bug 时：标题写简要情况，链接放入 links（label 为“Bug 链接”），标签加 "bug"，不需要填写进度、详情或分支；用户提到预计修复时间时填入 fixDue（YYYY-MM-DD，只填日期）。修复过程不是预先写的计划，而是在修复过程中每完成一步就用 todo_update 的 addFixNode 追加一条节点（如“调试了 XXX 提示词”“增加了 XXX 代码兼容”），节点带时间、只追加不覆盖。' +
+      '记录 Bug 时：标题写简要情况，链接放入 links（label 为“Bug 链接”），标签加 "bug"，不需要填写进度、详情或分支；用户提到预计修复时间时填入 fixDue（YYYY-MM-DD，只填日期）。用户口述对 Bug 的修复策略（提前记录的修复思路/步骤，如“1. 先调研 2. 在 unknown 落地代码 3. 再分别改对应提示词”）时，用 fixStrategy 记录（一行一步，也接受单行编号文本，会自动拆成步骤）；修复策略是高层步骤计划，不是修复过程的详细记录，后续可用 todo_update 整体修改。' +
       '注意：如果用户是在汇报已有事项的进展/完成情况，请优先按今日待办上下文里的 id 用 todo_update 更新已有事项，不要用 todo_add 重复新建；若自动注入已关闭或不确定是否已有事项，先 todo_query 核对，避免重复新建；只有确实的新事项才用本工具。',
     parameters: {
       type: 'object',
@@ -175,6 +176,7 @@ function buildTools(deps) {
               priority: { type: 'string', enum: ['high', 'medium', 'low'], description: '优先级：high 高 / medium 中 / low 低。默认 medium' },
               pinned: { type: 'boolean', description: '是否置顶（置顶事项固定显示在当天列表最前）' },
               fixDue: { type: 'string', description: '预计修复日期（Bug 单，选填，YYYY-MM-DD，只填日期）；普通事项可作为计划完成日期' },
+              fixStrategy: { type: 'string', description: '修复策略（Bug 单，选填）：提前记录的修复思路与步骤，一行一步，如“1. 先调研\\n2. 在 unknown 落地代码\\n3. 再分别改对应提示词”；也接受单行编号文本（自动拆成步骤）；不是修复过程的详细记录，可随时用 todo_update 整体修改' },
               project: { type: 'string', description: '项目名，默认取当前工作区/仓库目录名' },
               branch: { type: 'string', description: 'Git 分支名，默认自动探测当前工作区分支' },
               links: {
@@ -207,7 +209,7 @@ function buildTools(deps) {
     name: 'todo_update',
     description:
       '更新已记录的工作待办事项：推进完成度或改变状态（例如“完成了”“到 80% 了”“先不做了”）、置顶/取消置顶（pinned: true/false）、补充详情、文档链接、分支、标签、修复时间，或追加一条进度说明。' +
-      'Bug 修复过程中：每完成一个关键节点（如“调试了 XXX 提示词”“增加了 XXX 代码兼容”）就用 addFixNode 追加一条修复过程节点；用户口述“记一下：xxx”时也用 addFixNode 追加。addFixNode 只追加、不覆盖已有节点，节点自动带上当前时间；内容写实际做了什么，不是修复计划或技术方案。' +
+      '修复策略：用户口述/修改某个 Bug 的修复策略（提前记录的高层修复步骤，如“先调研”“在 unknown 落地代码”“再分别改对应提示词”）时，用 fixStrategy 整体覆盖（一行一步，也接受单行编号文本；空字符串清空）。这是预先记录的修复思路，不是修复过程中的详细流水账。' +
       '用 id 精确定位事项（id 来自 todo_add / todo_query / todo_day 的输出）；若没有 id，可传 date + title 精确匹配。' +
       '每次进度或状态变化都会自动写入进度历史；note 会作为本次变化说明一并保存。只传需要修改的字段即可。' +
       '记录进展前如不确定是否已有事项，先 todo_query 核对，避免重复新建或更新错事项。',
@@ -222,7 +224,7 @@ function buildTools(deps) {
         progress: { type: 'number', description: '新的完成度 0-100；100 自动变为 done，1-99 为 doing，0 为 todo' },
         priority: { type: 'string', enum: ['high', 'medium', 'low'], description: '优先级' },
         pinned: { type: 'boolean', description: '是否置顶：true 置顶（固定在当天列表最前），false 取消置顶' },
-        addFixNode: { type: 'string', description: '追加修复过程节点（Bug 单）：写修复过程中实际完成的一步，例如“调试了 XXX 提示词”“增加了 XXX 代码兼容”；每完成一个关键节点或用户口述“记一下：xxx”时调用；只追加不覆盖已有节点，可传多行（每行一条）；不要写修复计划或技术方案' },
+        fixStrategy: { type: 'string', description: '修复策略（Bug 单，整体覆盖）：提前记录的修复步骤，一行一步，例如“1. 先调研\\n2. 在 unknown 落地代码\\n3. 再分别改对应提示词”；也接受单行编号文本（自动拆成步骤）；传空字符串清空。不是修复过程的详细记录' },
         fixDue: { type: 'string', description: '预计修复日期（YYYY-MM-DD，只填日期；普通事项为计划完成日期；传空字符串可清空）' },
         project: { type: 'string', description: '项目名' },
         branch: { type: 'string', description: 'Git 分支名' },
@@ -240,10 +242,9 @@ function buildTools(deps) {
       store.refresh()
       let id = cleanText(a.id)
       const patch = {}
-      for (const k of ['detail', 'priority', 'pinned', 'addFixNode', 'fixDue', 'project', 'branch', 'workspace', 'status', 'progress', 'note', 'addLinks', 'addTags', 'removeTags', 'setLinks', 'setTags']) {
+      for (const k of ['detail', 'priority', 'pinned', 'fixStrategy', 'fixDue', 'project', 'branch', 'workspace', 'status', 'progress', 'note', 'addLinks', 'addTags', 'removeTags', 'setLinks', 'setTags']) {
         if (a[k] !== undefined) patch[k] = a[k]
       }
-      if (a.fixStrategy !== undefined && a.addFixNode === undefined) patch.addFixNode = a.fixStrategy
       if (a.links !== undefined) patch.addLinks = a.links
       if (a.tags !== undefined) patch.addTags = a.tags
       if (!id) {
@@ -297,7 +298,7 @@ function buildTools(deps) {
   const dayTool = {
     name: 'todo_day',
     description:
-      '查看某一天的工作待办总览：当日统计（事项总数、已完成、进行中、待办、平均完成度）、当日备注、每日工作总结、当日留痕（当天所有事项的进度记录与修复过程）、全部事项（含项目/分支/链接/进度历史），以及此前尚未完成的遗留事项。' +
+      '查看某一天的工作待办总览：当日统计（事项总数、已完成、进行中、待办、平均完成度）、当日备注、每日工作总结、当日留痕（当天所有事项的进度记录）、全部事项（含项目/分支/链接/修复策略/进度历史），以及此前尚未完成的遗留事项。' +
       '用户问“今天的工作总结”“写一份日报”“昨天还有什么没做完”时调用。日期默认今天。',
     parameters: {
       type: 'object',
@@ -356,7 +357,7 @@ function buildTools(deps) {
   const summaryTool = {
     name: 'todo_day_summary',
     description:
-      '查看、生成初稿或保存某天的每日工作总结。当日留痕会自动汇总当天所有事项的进度记录与修复过程（包括已顺延到其他日期的事项）。' +
+      '查看、生成初稿或保存某天的每日工作总结。当日留痕会自动汇总当天所有事项的进度记录（包括已顺延到其他日期的事项）。' +
       '当用户说“帮我写今天的工作总结/日报”“今天做了什么”“记录一下今天的总结”时调用：可先传 draft:true 获取基于当日留痕的初稿，结合用户口述完善后再传 summary 保存（summary 传空字符串表示清空）。日期默认今天。',
     parameters: {
       type: 'object',

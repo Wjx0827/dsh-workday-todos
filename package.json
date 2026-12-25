@@ -1,8 +1,8 @@
 {
   "name": "dsh-workday-todos",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "type": "module",
-  "description": "Workday todo tracking for DeepSeek Harness: per-item progress, project and git branch auto-fill, links and tags, bug records with append-only repair-process nodes and expected fix date, daily work traces and summaries, reminders with repeat days, catch-up and overdue unfinished items, weekly reports, calendar, recycle bin, pinning and drag ordering.",
+  "description": "Workday todo tracking for DeepSeek Harness: per-item progress, project and git branch auto-fill, links and tags, bug records with a pre-written fix strategy (high-level plan steps) and expected fix date, daily work traces and summaries, reminders with repeat days, catch-up and overdue unfinished items, weekly reports, calendar, recycle bin, pinning, automatic/manual sorting.",
   "license": "MIT",
   "author": "Wjx0827",
   "homepage": "https://github.com/Wjx0827/dsh-workday-todos#readme",

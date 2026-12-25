@@ -41,19 +41,17 @@ test('dayTraces collects history by local calendar date and keeps it after the i
   assert.equal(carried.moved.length, 1)
   nowRef.date = new Date(2026, 11, 24, 11, 0, 0)
   store.updateItem(item.id, { progress: 80 })
-  store.updateItem(item.id, { addFixNode: '定位到重试超时' })
+  store.updateItem(item.id, { fixStrategy: '先定位重试超时\n再补回归测试' })
 
   assert.equal(store.dayTraces('2026-12-23').length, 2)
   assert.equal(store.dayTraces('2026-12-23')[1].progress, 60)
   const t24 = store.dayTraces('2026-12-24')
   assert.ok(t24.some((e) => e.kind === 'item' && e.progress === 80))
-  const fix = t24.find((e) => e.kind === 'fix')
-  assert.ok(fix)
-  assert.equal(fix.text, '定位到重试超时')
-  assert.equal(fix.title, '接口联调')
-  assert.match(traceLine(fix), /修复过程：定位到重试超时/)
+  // A fix strategy is a plan, not a repair log: editing it never adds a day-trace entry.
+  assert.ok(!t24.some((e) => e.kind === 'fix'))
   assert.ok(t24.every((e) => e.itemId === item.id))
-  assert.equal(t24.length, 3)
+  assert.equal(t24.length, 2)
+  assert.match(traceLine(t24[0]), /接口联调/)
 })
 
 test('setSummary saves, trims, clears and persists a day work summary', () => {

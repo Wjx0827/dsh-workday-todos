@@ -89,8 +89,8 @@ function autoCompare(a, b) {
 export function haystack(it) {
   const tags = Array.isArray(it.tags) ? it.tags.join(' ') : ''
   const links = Array.isArray(it.links) ? it.links.map((l) => `${l.label || ''} ${l.url || ''}`).join(' ') : ''
-  const fixNodes = Array.isArray(it.fixNodes) ? it.fixNodes.map((n) => (n && n.text) || '').join(' ') : ''
-  return [it.title || '', it.detail || '', fixNodes, it.fixDue || '', it.project || '', it.branch || '', tags, links, it.date || ''].join(' ').toLowerCase()
+  const fixStrategy = typeof it.fixStrategy === 'string' ? it.fixStrategy.split('\n').join(' ') : ''
+  return [it.title || '', it.detail || '', fixStrategy, it.fixDue || '', it.project || '', it.branch || '', tags, links, it.date || ''].join(' ').toLowerCase()
 }
 export function parseTags(text) {
   const out = []
