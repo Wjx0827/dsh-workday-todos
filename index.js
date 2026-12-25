@@ -871,6 +871,12 @@ export function apply(ctx, config = {}) {
                 result = { ...s.getReport(week), weeks: s.listReports() }
                 break
               }
+              case 'reportEdit': {
+                const week = payload.week ?? 'this'
+                s.editReport(week, payload.content)
+                result = { ...s.getReport(week), weeks: s.listReports() }
+                break
+              }
               case 'ackReminder':
                 result = s.ackReminder(String(payload.id ?? ''))
                 break

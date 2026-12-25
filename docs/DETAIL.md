@@ -51,7 +51,7 @@
 - 页面每 4 秒与宿主同步一次，助手在对话里刚记录的事项会自动出现在页面上。
 - 页面右上角：
   - **设置（齿轮）图标**：提醒与周报设置弹窗 —— 早上提醒（当天待办）时间、开关与重复星期（7 个日钮 + 工作日 / 每天快捷，至少选一天）、下班提醒（填写进展）时间、开关与重复星期、每周周报的星期与时间、自动注入今日待办开关、待办排序方式（自动 / 手动）、桌面通知权限状态；下方提示补发规则。保存后从下一次到点开始生效；
-  - **「周报」按钮**：工作周报弹窗 —— 可切换任意一周（上周 / 本周 / 前后翻周 / 回到本周），并列出所有已保存快照的周；Markdown 实时预览（本周概览、按项目统计、已完成 / 进行中 / 待办进展、每日记录、**每日工作总结**、**当日留痕**、下周关注），支持「复制 Markdown」「下载 .md」「生成并保存 / 重新生成」（由当前默认模型撰写周报正文，生成中按钮显示「生成中…」；无可用模型或调用失败时回退规则周报并在弹窗里提示原因）；有快照的周显示保存后的版本（模型生成的快照在正文下方标注「由模型 xxx 生成」），没有快照的周按当前数据实时预览；每日总结按日期列出（未填写的日子标注「未填写」），留痕按事件实际发生日期归入本周（跨周顺延的事项仍保留在原日期）。
+  - **「周报」按钮**：工作周报弹窗 —— 可切换任意一周（上周 / 本周 / 前后翻周 / 回到本周），并列出所有已保存快照的周；Markdown 实时预览（本周概览、按项目统计、已完成 / 进行中 / 待办进展、每日记录、**每日工作总结**、**当日留痕**、下周关注），支持「编辑」「复制 Markdown」「下载 .md」「生成并保存 / 重新生成」（已保存的周报可点「编辑」在弹窗内直接修改 Markdown 正文并保存，保存后标注「已手动编辑于 …」，保留生成来源与模型信息，重新生成会覆盖手动修改；由当前默认模型撰写周报正文，生成中按钮显示「生成中…」；无可用模型或调用失败时回退规则周报并在弹窗里提示原因）；有快照的周显示保存后的版本（模型生成的快照在正文下方标注「由模型 xxx 生成」），没有快照的周按当前数据实时预览；每日总结按日期列出（未填写的日子标注「未填写」），留痕按事件实际发生日期归入本周（跨周顺延的事项仍保留在原日期）。
 
 ## 提醒与周报
 
@@ -73,7 +73,7 @@
 
 - 位置：`$DSH_HOME/storages/workday-todos/data.json`（未设置 `DSH_HOME` 时为 `~/.dsh/storages/workday-todos/data.json`）；
 - 纯本地 JSON 文件，写入采用「临时文件 + 原子重命名」，不依赖数据库、不上传网络；
-- 数据结构：`{ version: 1, items: [...], trash: [{ item, deletedAt }], notes: { "YYYY-MM-DD": "备注" }, summaries: { "YYYY-MM-DD": "工作总结" }, settings: { morning: { enabled, time, days }, evening: { enabled, time, days }, weekly: { enabled, weekday, time }, autoInject, sortMode }, reminders: { armedAt, fired, pending, silenced }, reports: { "YYYY-MM-DD(周一)": { weekStart, weekEnd, content, stats, trigger, generatedAt, ... } } }`；`sortMode` 为 `auto`（默认）或 `manual`，旧数据缺少时补为 `auto`；每个事项包含 `id, date, title, detail, fixStrategy, fixDue, status, progress, priority, project, branch, workspace, links, tags, createdAt, updatedAt, completedAt, history`，被顺延过的事项还带 `carriedFrom`（最早的原日期），置顶 / 手动排序过的事项带 `pinned`（布尔值）与 `order`（当日序号）；Bug 事项的 `fixStrategy` 为一行一步的修复策略文本（旧字段 `fixNodes` 加载时自动迁移为步骤并删除）；回收站条目保留 30 天。旧数据缺少 `days` 时自动补为周一至周五、缺少 `summaries` 时补为空对象，`silenced` 记录各提醒类型当天静默的日期。
+- 数据结构：`{ version: 1, items: [...], trash: [{ item, deletedAt }], notes: { "YYYY-MM-DD": "备注" }, summaries: { "YYYY-MM-DD": "工作总结" }, settings: { morning: { enabled, time, days }, evening: { enabled, time, days }, weekly: { enabled, weekday, time }, autoInject, sortMode }, reminders: { armedAt, fired, pending, silenced }, reports: { "YYYY-MM-DD(周一)": { weekStart, weekEnd, content, stats, trigger, generatedAt, source, model, edited?, editedAt?, ... } } }`；`sortMode` 为 `auto`（默认）或 `manual`，旧数据缺少时补为 `auto`；每个事项包含 `id, date, title, detail, fixStrategy, fixDue, status, progress, priority, project, branch, workspace, links, tags, createdAt, updatedAt, completedAt, history`，被顺延过的事项还带 `carriedFrom`（最早的原日期），置顶 / 手动排序过的事项带 `pinned`（布尔值）与 `order`（当日序号）；Bug 事项的 `fixStrategy` 为一行一步的修复策略文本（旧字段 `fixNodes` 加载时自动迁移为步骤并删除）；回收站条目保留 30 天；手动编辑过的周报带 `edited: true` 与 `editedAt`（ISO 时间），重新生成会清除这两个标记。旧数据缺少 `days` 时自动补为周一至周五、缺少 `summaries` 时补为空对象，`silenced` 记录各提醒类型当天静默的日期。
 
 ## 实现说明
 

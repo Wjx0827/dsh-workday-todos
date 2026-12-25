@@ -347,3 +347,36 @@ test('saveReport persists a model report and tickReminders fires a prepared week
   assert.equal(store.data.reports['2026-12-21'].source, 'llm')
   assert.match(store.data.reports['2026-12-21'].content, /本周完成接口联调/)
 })
+
+test('editReport saves a manually edited weekly report body and keeps its origin', () => {
+  const nowRef = { date: new Date(2026, 11, 25, 9, 0, 0) } // Friday
+  const { store, dir } = seed(nowRef)
+  assert.throws(() => store.editReport('2026-12-21', '手动修改'), /还没有已保存的周报/)
+  const report = store.buildReport('2026-12-21', { trigger: 'manual', now: nowRef.date })
+  store.saveReport(
+    '2026-12-21',
+    { ...report, source: 'llm', model: 'deepseek-chat', content: '## 模型原文\n内容' },
+    { now: nowRef.date },
+  )
+  const editedAt = new Date(2026, 11, 25, 10, 0, 0)
+  const edited = store.editReport('2026-12-21', '  第一段\r\n\r\n第二段  ', { now: editedAt })
+  assert.equal(edited.content, '第一段\n\n第二段')
+  assert.equal(edited.edited, true)
+  assert.equal(edited.editedAt, editedAt.toISOString())
+  assert.equal(edited.source, 'llm')
+  assert.equal(edited.model, 'deepseek-chat')
+  assert.equal(edited.generatedAt, report.generatedAt)
+  assert.equal(edited.weekStart, '2026-12-21')
+  assert.equal(edited.weekEnd, '2026-12-27')
+  // The edited body is persisted and survives a reload.
+  const reloaded = new TodoStore(path.join(dir, 'data.json'), { now: () => nowRef.date })
+  assert.equal(reloaded.getReport('2026-12-21', nowRef.date).stored.content, '第一段\n\n第二段')
+  assert.equal(reloaded.getReport('2026-12-21', nowRef.date).stored.edited, true)
+  assert.throws(() => store.editReport('2026-12-21', '   '), /不能为空/)
+  assert.throws(() => store.editReport('2026-12-21', 123), /必须是文本/)
+  assert.throws(() => store.editReport('2026-12-21', 'x'.repeat(60001)), /过长/)
+  // Saving a freshly generated report replaces the edited flag.
+  const regenerated = store.saveReport('2026-12-21', report, { now: nowRef.date })
+  assert.equal(regenerated.edited, undefined)
+  assert.equal(store.getReport('2026-12-21', nowRef.date).stored.edited, undefined)
+})

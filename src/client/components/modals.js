@@ -252,13 +252,17 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
   const [working, setWorking] = useState(false)
   const [toast, setToast] = useState(null)
   const [weeks, setWeeks] = useState([])
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key !== 'Escape') return
+      if (editing) setEditing(false)
+      else onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, editing])
   useEffect(() => {
     if (!toast) return undefined
     const timer = setTimeout(() => setToast(null), 2200)
@@ -269,6 +273,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
     setLoading(true)
     setError(null)
     setView(null)
+    setEditing(false)
     apiOp('report', { week })
       .then((body) => {
         if (cancelled) return
@@ -301,10 +306,34 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
     }
   }
   const content = view ? (view.stored ? view.stored.content : view.live ? view.live.content : '') : ''
+  const startEdit = () => {
+    if (!view || !view.stored) return
+    setDraft(content)
+    setEditing(true)
+  }
+  const cancelEdit = () => setEditing(false)
+  const saveEdit = async () => {
+    if (!view || !draft.trim()) return
+    setWorking(true)
+    try {
+      const body = await apiOp('reportEdit', { week, content: draft })
+      setView(body.result)
+      setWeeks(Array.isArray(body.result && body.result.weeks) ? body.result.weeks : [])
+      setEditing(false)
+      setError(null)
+      setToast(t('reportEdited'))
+      if (onRefresh) onRefresh()
+    } catch (e) {
+      setToast(tf(t, 'saveError', { msg: e && e.message ? e.message : String(e) }))
+    } finally {
+      setWorking(false)
+    }
+  }
   const sourceNotes = []
   if (view && view.stored) {
     if (view.stored.source === 'llm') sourceNotes.push(tf(t, 'reportByModel', { model: view.stored.model || '' }))
     if (view.stored.warning) sourceNotes.push(view.stored.warning)
+    if (view.stored.edited) sourceNotes.push(tf(t, 'reportEditedNote', { time: view.stored.editedAt ? fmtTime(view.stored.editedAt) : '' }))
   }
   const copy = async () => {
     if (!content) return
@@ -403,26 +432,50 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
   if (loading) body.push(h('div', { key: 'loading', className: 'wdt-loading' }, h('span', { className: 'wdt-spinner' }), h('span', null, t('reportLoading'))))
   else if (error) body.push(h('div', { key: 'error', className: 'wdt-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error)))
   else if (view) {
-    body.push(
-      h(
-        'pre',
-        { key: 'content', className: 'wdt-report-pre' },
-        content || t('reportEmpty'),
-      ),
-    )
+    if (editing) {
+      body.push(
+        h('textarea', {
+          key: 'content',
+          className: 'wdt-report-editor',
+          value: draft,
+          spellCheck: false,
+          'aria-label': t('reportEdit'),
+          onChange: (e) => setDraft(e.target.value),
+        }),
+      )
+    } else {
+      body.push(
+        h(
+          'pre',
+          { key: 'content', className: 'wdt-report-pre' },
+          content || t('reportEmpty'),
+        ),
+      )
+    }
     if (sourceNotes.length) body.push(h('div', { key: 'source', className: 'wdt-rem-note wdt-report-note' }, sourceNotes.join(' · ')))
   }
-  const foot = [
-    h('button', { key: 'close', type: 'button', className: 'wdt-btn wdt-btn-ghost', onClick: onClose }, t('close')),
-    h('button', { key: 'copy', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: !content, onClick: copy }, t('reportCopy')),
-    h('button', { key: 'dl', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: !content, onClick: download }, t('reportDownload')),
-    h(
-      'button',
-      { key: 'gen', type: 'button', className: 'wdt-btn wdt-btn-primary', disabled: busy || working || loading, onClick: generate },
-      h(Icon, { name: 'refresh', size: 14 }),
-      h('span', null, working ? t('reportGenerating') : saved ? t('reportRegenerate') : t('reportGenerate')),
-    ),
-  ]
+  const foot = editing
+    ? [
+        h('button', { key: 'cancel', type: 'button', className: 'wdt-btn wdt-btn-ghost', disabled: working, onClick: cancelEdit }, t('reportCancel')),
+        h('button', { key: 'save', type: 'button', className: 'wdt-btn wdt-btn-primary', disabled: working || !draft.trim(), onClick: saveEdit }, working ? t('saving') : t('reportSave')),
+      ]
+    : [
+        h('button', { key: 'close', type: 'button', className: 'wdt-btn wdt-btn-ghost', onClick: onClose }, t('close')),
+        h('button', { key: 'copy', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: !content, onClick: copy }, t('reportCopy')),
+        h('button', { key: 'dl', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: !content, onClick: download }, t('reportDownload')),
+        h(
+          'button',
+          { key: 'edit', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: busy || working || loading || !saved || !content, title: saved ? '' : t('reportEditHint'), onClick: startEdit },
+          h(Icon, { name: 'edit', size: 14 }),
+          h('span', null, t('reportEdit')),
+        ),
+        h(
+          'button',
+          { key: 'gen', type: 'button', className: 'wdt-btn wdt-btn-primary', disabled: busy || working || loading, onClick: generate },
+          h(Icon, { name: 'refresh', size: 14 }),
+          h('span', null, working ? t('reportGenerating') : saved ? t('reportRegenerate') : t('reportGenerate')),
+        ),
+      ]
   return h(
     'div',
     {

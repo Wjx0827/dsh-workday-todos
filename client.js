@@ -264,6 +264,12 @@ var DICT = {
     reportNextWeek: "下一周",
     reportWeeks: "已保存的周报",
     reportThisWeekJump: "回到本周",
+    reportEdit: "编辑",
+    reportEditHint: "请先生成并保存周报后再编辑",
+    reportSave: "保存修改",
+    reportCancel: "取消编辑",
+    reportEdited: "周报修改已保存",
+    reportEditedNote: "已手动编辑于 {time}",
     calendarOpen: "打开日历",
     calendarTitle: "日历",
     calendarMonth: "{year}年{month}",
@@ -505,6 +511,12 @@ var DICT = {
     reportNextWeek: "Next week",
     reportWeeks: "Saved reports",
     reportThisWeekJump: "Back to this week",
+    reportEdit: "Edit",
+    reportEditHint: "Generate and save the report first to edit it",
+    reportSave: "Save changes",
+    reportCancel: "Cancel editing",
+    reportEdited: "Report changes saved",
+    reportEditedNote: "Manually edited at {time}",
     calendarOpen: "Open calendar",
     calendarTitle: "Calendar",
     calendarMonth: "{month} {year}",
@@ -904,6 +916,8 @@ var CSS = [
   ".wdt-report-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
   ".wdt-report-badge{display:inline-flex;align-items:center;font-size:11px;line-height:16px;padding:1px 7px;border-radius:999px;background:var(--dsw-alias-bg-layer-3,rgba(128,128,128,.12));color:var(--dsw-alias-label-secondary,#5c6570);font-weight:550}",
   '.wdt-report-badge[data-saved="true"]{background:var(--dsw-alias-state-success-tertiary,rgba(31,157,92,.12));color:var(--dsw-alias-state-success-primary,#1f9d5c)}',
+  ".wdt-report-editor{display:block;width:100%;box-sizing:border-box;min-height:360px;margin:0;padding:12px 14px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2,#c9ced6);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.04));font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:12px;line-height:19px;color:var(--dsw-alias-label-primary,#1f2328);resize:vertical;outline:none}",
+  ".wdt-report-editor:focus{border-color:var(--dsw-alias-state-info-primary,#3b82f6);box-shadow:0 0 0 2px rgba(59,130,246,.15)}",
   ".wdt-settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 12px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#d8dbe0);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.04))}",
   ".wdt-settings-main{flex:1;min-width:150px;display:flex;flex-direction:column;gap:2px}",
   ".wdt-settings-label{font-size:13.5px;line-height:20px;font-weight:600;color:var(--dsw-alias-label-primary,#1f2328)}",
@@ -3358,13 +3372,17 @@ function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
   const [working, setWorking] = useState(false);
   const [toast, setToast] = useState(null);
   const [weeks, setWeeks] = useState([]);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (editing) setEditing(false);
+      else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, editing]);
   useEffect(() => {
     if (!toast) return void 0;
     const timer = setTimeout(() => setToast(null), 2200);
@@ -3375,6 +3393,7 @@ function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
     setLoading(true);
     setError(null);
     setView(null);
+    setEditing(false);
     apiOp("report", { week }).then((body2) => {
       if (cancelled) return;
       setView(body2.result);
@@ -3405,10 +3424,34 @@ function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
     }
   };
   const content = view ? view.stored ? view.stored.content : view.live ? view.live.content : "" : "";
+  const startEdit = () => {
+    if (!view || !view.stored) return;
+    setDraft(content);
+    setEditing(true);
+  };
+  const cancelEdit = () => setEditing(false);
+  const saveEdit = async () => {
+    if (!view || !draft.trim()) return;
+    setWorking(true);
+    try {
+      const body2 = await apiOp("reportEdit", { week, content: draft });
+      setView(body2.result);
+      setWeeks(Array.isArray(body2.result && body2.result.weeks) ? body2.result.weeks : []);
+      setEditing(false);
+      setError(null);
+      setToast(t("reportEdited"));
+      if (onRefresh) onRefresh();
+    } catch (e) {
+      setToast(tf(t, "saveError", { msg: e && e.message ? e.message : String(e) }));
+    } finally {
+      setWorking(false);
+    }
+  };
   const sourceNotes = [];
   if (view && view.stored) {
     if (view.stored.source === "llm") sourceNotes.push(tf(t, "reportByModel", { model: view.stored.model || "" }));
     if (view.stored.warning) sourceNotes.push(view.stored.warning);
+    if (view.stored.edited) sourceNotes.push(tf(t, "reportEditedNote", { time: view.stored.editedAt ? fmtTime(view.stored.editedAt) : "" }));
   }
   const copy = async () => {
     if (!content) return;
@@ -3506,19 +3549,41 @@ function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
   if (loading) body.push(h("div", { key: "loading", className: "wdt-loading" }, h("span", { className: "wdt-spinner" }), h("span", null, t("reportLoading"))));
   else if (error) body.push(h("div", { key: "error", className: "wdt-error", role: "alert" }, h(Icon, { name: "alert", size: 15 }), h("span", null, error)));
   else if (view) {
-    body.push(
-      h(
-        "pre",
-        { key: "content", className: "wdt-report-pre" },
-        content || t("reportEmpty")
-      )
-    );
+    if (editing) {
+      body.push(
+        h("textarea", {
+          key: "content",
+          className: "wdt-report-editor",
+          value: draft,
+          spellCheck: false,
+          "aria-label": t("reportEdit"),
+          onChange: (e) => setDraft(e.target.value)
+        })
+      );
+    } else {
+      body.push(
+        h(
+          "pre",
+          { key: "content", className: "wdt-report-pre" },
+          content || t("reportEmpty")
+        )
+      );
+    }
     if (sourceNotes.length) body.push(h("div", { key: "source", className: "wdt-rem-note wdt-report-note" }, sourceNotes.join(" · ")));
   }
-  const foot = [
+  const foot = editing ? [
+    h("button", { key: "cancel", type: "button", className: "wdt-btn wdt-btn-ghost", disabled: working, onClick: cancelEdit }, t("reportCancel")),
+    h("button", { key: "save", type: "button", className: "wdt-btn wdt-btn-primary", disabled: working || !draft.trim(), onClick: saveEdit }, working ? t("saving") : t("reportSave"))
+  ] : [
     h("button", { key: "close", type: "button", className: "wdt-btn wdt-btn-ghost", onClick: onClose }, t("close")),
     h("button", { key: "copy", type: "button", className: "wdt-btn wdt-btn-soft wdt-btn-sm", disabled: !content, onClick: copy }, t("reportCopy")),
     h("button", { key: "dl", type: "button", className: "wdt-btn wdt-btn-soft wdt-btn-sm", disabled: !content, onClick: download }, t("reportDownload")),
+    h(
+      "button",
+      { key: "edit", type: "button", className: "wdt-btn wdt-btn-soft wdt-btn-sm", disabled: busy || working || loading || !saved || !content, title: saved ? "" : t("reportEditHint"), onClick: startEdit },
+      h(Icon, { name: "edit", size: 14 }),
+      h("span", null, t("reportEdit"))
+    ),
     h(
       "button",
       { key: "gen", type: "button", className: "wdt-btn wdt-btn-primary", disabled: busy || working || loading, onClick: generate },
