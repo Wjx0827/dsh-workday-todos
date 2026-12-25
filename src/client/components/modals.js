@@ -305,9 +305,9 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
       setWorking(false)
     }
   }
-  const content = view ? (view.stored ? view.stored.content : view.live ? view.live.content : '') : ''
+  const content = view && view.stored ? view.stored.content : ''
   const startEdit = () => {
-    if (!view || !view.stored) return
+    if (!view) return
     setDraft(content)
     setEditing(true)
   }
@@ -426,7 +426,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
           t(key),
         ),
       ),
-      view ? h('span', { className: 'wdt-report-badge', 'data-saved': saved ? 'true' : 'false' }, saved ? tf(t, 'reportSavedAt', { time: fmtTime(view.stored.generatedAt) }) : t('reportLive')) : null,
+      view ? h('span', { className: 'wdt-report-badge', 'data-saved': saved ? 'true' : 'false' }, saved ? tf(t, 'reportSavedAt', { time: fmtTime(view.stored.generatedAt) }) : t('reportNotGenerated')) : null,
     ),
   )
   if (loading) body.push(h('div', { key: 'loading', className: 'wdt-loading' }, h('span', { className: 'wdt-spinner' }), h('span', null, t('reportLoading'))))
@@ -448,7 +448,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
         h(
           'pre',
           { key: 'content', className: 'wdt-report-pre' },
-          content || t('reportEmpty'),
+          content || t('reportNotGenerated'),
         ),
       )
     }
@@ -465,7 +465,7 @@ export function ReportModal({ t, initialWeek, busy, onRefresh, onClose }) {
         h('button', { key: 'dl', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: !content, onClick: download }, t('reportDownload')),
         h(
           'button',
-          { key: 'edit', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: busy || working || loading || !saved || !content, title: saved ? '' : t('reportEditHint'), onClick: startEdit },
+          { key: 'edit', type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: busy || working || loading, title: saved ? '' : t('reportEditHint'), onClick: startEdit },
           h(Icon, { name: 'edit', size: 14 }),
           h('span', null, t('reportEdit')),
         ),

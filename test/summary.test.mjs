@@ -351,7 +351,16 @@ test('saveReport persists a model report and tickReminders fires a prepared week
 test('editReport saves a manually edited weekly report body and keeps its origin', () => {
   const nowRef = { date: new Date(2026, 11, 25, 9, 0, 0) } // Friday
   const { store, dir } = seed(nowRef)
-  assert.throws(() => store.editReport('2026-12-21', '手动修改'), /还没有已保存的周报/)
+  // A week without a saved report can be written manually from scratch: the
+  // text becomes the first snapshot (source "manual", flagged as edited).
+  const manual = store.editReport('2026-12-21', '  手动编写的周报  ', { now: nowRef.date })
+  assert.equal(manual.content, '手动编写的周报')
+  assert.equal(manual.source, 'manual')
+  assert.equal(manual.edited, true)
+  assert.equal(manual.weekStart, '2026-12-21')
+  assert.equal(manual.weekEnd, '2026-12-27')
+  assert.equal(store.data.reports['2026-12-21'].content, '手动编写的周报')
+  assert.equal(store.data.reports['2026-12-21'].stats.total, 1)
   const report = store.buildReport('2026-12-21', { trigger: 'manual', now: nowRef.date })
   store.saveReport(
     '2026-12-21',
@@ -379,4 +388,34 @@ test('editReport saves a manually edited weekly report body and keeps its origin
   const regenerated = store.saveReport('2026-12-21', report, { now: nowRef.date })
   assert.equal(regenerated.edited, undefined)
   assert.equal(store.getReport('2026-12-21', nowRef.date).stored.edited, undefined)
+})
+
+test('scheduled weekly reminder never regenerates a report that already has content', () => {
+  const nowRef = { date: new Date(2026, 11, 25, 9, 0, 0) } // Friday
+  const { store } = seed(nowRef)
+  store.updateSettings({ morning: { enabled: false }, evening: { enabled: false } })
+  const original = store.buildReport('2026-12-21', { trigger: 'manual', now: nowRef.date })
+  store.saveReport('2026-12-21', { ...original, source: 'llm', model: 'deepseek-chat', content: '## 已保存的周报\n保留我' }, { now: nowRef.date })
+  nowRef.date = new Date(2026, 11, 25, 17, 0, 0)
+  // Even when a freshly generated report is offered, an existing report with
+  // content is kept untouched by the reminder tick.
+  const offered = { ...original, source: 'llm', model: 'other-model', content: '## 新生成的周报\n不应覆盖' }
+  const created = store.tickReminders(nowRef.date, { preparedReports: { '2026-12-21': offered } })
+  assert.equal(created.length, 1)
+  assert.equal(created[0].kind, 'weekly')
+  assert.equal(store.data.reports['2026-12-21'].content, '## 已保存的周报\n保留我')
+  assert.equal(store.data.reports['2026-12-21'].model, 'deepseek-chat')
+  assert.equal(store.data.reports['2026-12-21'].edited, undefined)
+})
+
+test('scheduled weekly reminder generates a report only when the week has no content yet', () => {
+  const nowRef = { date: new Date(2026, 11, 25, 9, 0, 0) } // Friday
+  const { store } = seed(nowRef)
+  store.updateSettings({ morning: { enabled: false }, evening: { enabled: false } })
+  nowRef.date = new Date(2026, 11, 25, 17, 0, 0)
+  assert.equal(store.data.reports['2026-12-21'], undefined)
+  const created = store.tickReminders(nowRef.date)
+  assert.equal(created.length, 1)
+  assert.ok(store.data.reports['2026-12-21'])
+  assert.match(store.data.reports['2026-12-21'].content, /本周/)
 })

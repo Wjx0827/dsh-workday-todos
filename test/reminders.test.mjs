@@ -294,12 +294,14 @@ test('weekly report: manual generate / preview / last week / arbitrary date', ()
   const view = store.getReport('2026-12-17')
   assert.equal(view.weekStart, '2026-12-14')
   assert.ok(view.stored)
-  assert.ok(view.live)
+  assert.equal('live' in view, false)
   assert.equal(view.stored.generatedAt, store.data.reports['2026-12-14'].generatedAt)
 
-  // Preview without saving does not create a snapshot.
-  const preview = store.getReport('2026-12-02').live
-  assert.equal(preview.weekStart, '2026-11-30')
+  // A week that has never been generated is empty by default — no implicit
+  // rule-based preview content and no snapshot.
+  const empty = store.getReport('2026-12-02')
+  assert.equal(empty.weekStart, '2026-11-30')
+  assert.equal(empty.stored, null)
   assert.equal(store.data.reports['2026-11-30'], undefined)
 })
 

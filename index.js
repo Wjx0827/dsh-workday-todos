@@ -481,14 +481,16 @@ function buildTools(deps) {
     name: 'todo_weekly_report',
     description:
       '基于一周的待办事项、完成度、进度留痕与每日总结生成或查看工作周报（Markdown 文本，含本周概览、主要进展、每日记录与下周关注）。' +
-      'generate=true 时由当前默认模型根据本周完成情况撰写周报并保存（模型不可用时自动回退为规则版并在结果中提示）；generate=false 仅返回基于当前数据的规则实时预览（不保存、不调用模型）。' +
+      'generate=true（默认）时：该周已有周报内容则直接返回已保存的内容、不重新生成；该周还没有周报时由当前默认模型根据本周完成情况撰写并保存（模型不可用时自动回退为规则版并在结果中提示）。' +
+      'regenerate=true 才会强制重新生成并覆盖已有内容（仅在用户明确要求“重新生成周报”时使用）；generate=false 仅返回已保存的周报内容（未生成过则返回空字符串，不保存、不调用模型）。' +
       '当用户说“写周报”“生成本周周报”“看看上周的周报”“导出周报”时调用。week 默认 this（本周），可为 last（上周）或任意日期 YYYY-MM-DD（取所在周，周一至周日）。' +
-      'generate 默认 true，会生成并保存该周周报快照。',
+      'generate 默认 true；已有内容不会自动重新生成。',
     parameters: {
       type: 'object',
       properties: {
         week: { type: 'string', description: 'this（默认，本周）/ last（上周）/ 任意日期 YYYY-MM-DD' },
-        generate: { type: 'boolean', description: '是否生成并保存周报快照，默认 true' },
+        generate: { type: 'boolean', description: '是否生成并保存周报快照（已有内容时不重新生成），默认 true' },
+        regenerate: { type: 'boolean', description: '强制重新生成并覆盖已有周报（默认 false，仅在用户明确要求重新生成时使用）' },
         format: { type: 'string', enum: ['markdown', 'json'], description: '输出格式，默认 markdown' },
       },
       required: [],
@@ -500,11 +502,15 @@ function buildTools(deps) {
       store.refresh()
       const week = a.week === undefined || a.week === null ? 'this' : a.week
       const generate = a.generate !== false
-      const report = generate
-        ? await draftWeeklyWithModel(week, { trigger: 'manual' })
-        : store.getReport(week).live
-      if (a.format === 'json') return JSON.stringify(report, null, 2)
-      return report.content
+      const regenerate = a.regenerate === true
+      const stored = store.getReport(week).stored
+      const hasContent = stored && typeof stored.content === 'string' && stored.content.trim() !== ''
+      let report = stored
+      if (regenerate || (generate && !hasContent)) {
+        report = await draftWeeklyWithModel(week, { trigger: 'manual' })
+      }
+      if (a.format === 'json') return JSON.stringify(report || { ...store.getReport(week), content: '' }, null, 2)
+      return report && typeof report.content === 'string' ? report.content : ''
     },
   }
 
@@ -718,12 +724,16 @@ export function apply(ctx, config = {}) {
       const s = getStore()
       s.refresh()
       // A due weekly reminder gets a model-written report before it fires, so
-      // the reminder dialog opens with the final report already in place.
+      // the reminder dialog opens with the final report already in place —
+      // but only when the week has no report content yet. A report that
+      // already has content is never regenerated automatically.
       const due = s.dueReminderOccurrences()
       const preparedReports = {}
       for (const occ of due) {
         if (occ.kind !== 'weekly') continue
         const weekStart = weekStartOf(occ.date)
+        const existing = s.data.reports && s.data.reports[weekStart]
+        if (existing && typeof existing.content === 'string' && existing.content.trim()) continue
         try {
           preparedReports[weekStart] = await generateWeeklyReport({
             weekStart,

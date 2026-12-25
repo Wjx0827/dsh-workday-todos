@@ -1,6 +1,6 @@
 import { EMPTY_ARR } from '../constants.js'
 import { tf } from '../i18n.js'
-import { weekdayShort, computeStats, postponeTargetDate, overdueCarryTarget, sortForDisplay } from '../utils.js'
+import { weekdayShort, computeStats, postponeTargetDate, overdueCarryTarget, sortForDisplay, fmtTime } from '../utils.js'
 import { apiState, apiOp } from '../api.js'
 import { Icon } from '../icons.js'
 import { requestOpenReport } from '../reportBus.js'
@@ -9,7 +9,7 @@ import { React, h, useState, useEffect, useRef, useCallback } from '../react.js'
 
 export const SNOOZE_CHOICES = [10, 30, 60]
 
-export function ReminderDialog({ t, reminder, items, overdue, report, summary, sortMode, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice, onSaveSummary, onDraftSummary }) {
+export function ReminderDialog({ t, reminder, items, overdue, report, summary, sortMode, busy, onAck, onGoToday, onOpenReport, onQuickUpdate, onPostpone, onSnooze, onSilence, onNotice, onSaveSummary, onDraftSummary, onSaveReport, onRegenerateReport }) {
   const [customMin, setCustomMin] = useState('15')
   const customValue = Number(customMin)
   const customValid = customMin !== '' && Number.isInteger(customValue) && customValue >= 1 && customValue <= 1440
@@ -19,6 +19,35 @@ export function ReminderDialog({ t, reminder, items, overdue, report, summary, s
   const [summaryText, setSummaryText] = useState(summary || '')
   const [summarySaved, setSummarySaved] = useState(false)
   const [summaryDrafting, setSummaryDrafting] = useState(false)
+  const [reportEditing, setReportEditing] = useState(false)
+  const [reportDraft, setReportDraft] = useState('')
+  const [reportWorking, setReportWorking] = useState(false)
+  const reportContent = report && typeof report.content === 'string' ? report.content : ''
+  const startReportEdit = () => {
+    setReportDraft(reportContent)
+    setReportEditing(true)
+  }
+  const cancelReportEdit = () => setReportEditing(false)
+  const saveReportEdit = async () => {
+    if (reportWorking || typeof onSaveReport !== 'function') return
+    if (!String(reportDraft || '').trim()) return
+    setReportWorking(true)
+    try {
+      const ok = await onSaveReport(reminder.weekStart, reportDraft)
+      if (ok !== false) setReportEditing(false)
+    } finally {
+      setReportWorking(false)
+    }
+  }
+  const regenerateReport = async () => {
+    if (reportWorking || typeof onRegenerateReport !== 'function') return
+    setReportWorking(true)
+    try {
+      await onRegenerateReport(reminder.weekStart)
+    } finally {
+      setReportWorking(false)
+    }
+  }
   const summaryDirty = isEvening && String(summaryText || '').trim() !== String(summary || '').trim()
   const saveSummary = async () => {
     if (typeof onSaveSummary !== 'function') return true
@@ -79,18 +108,58 @@ export function ReminderDialog({ t, reminder, items, overdue, report, summary, s
         tf(t, 'reminderWeekStats', { total: stats.total, done: stats.done, progress: stats.progress }),
       ),
     )
-    const content = report && typeof report.content === 'string' ? report.content : ''
-    body.push(
-      h(
-        'pre',
-        { key: 'content', className: 'wdt-report-pre' },
-        content ? content.slice(0, 2600) + (content.length > 2600 ? '\n…' : '') : t('reportEmpty'),
-      ),
-    )
+    if (reportEditing) {
+      body.push(
+        h('textarea', {
+          key: 'report-editor',
+          className: 'wdt-report-editor wdt-rem-report-editor',
+          value: reportDraft,
+          spellCheck: false,
+          'aria-label': t('reportEdit'),
+          disabled: busy || reportWorking,
+          onChange: (e) => setReportDraft(e.target.value),
+        }),
+        h(
+          'div',
+          { key: 'report-actions', className: 'wdt-rem-report-actions' },
+          h('button', { type: 'button', className: 'wdt-btn wdt-btn-ghost wdt-btn-sm', disabled: busy || reportWorking, onClick: cancelReportEdit }, t('reportCancel')),
+          h(
+            'button',
+            { type: 'button', className: 'wdt-btn wdt-btn-primary wdt-btn-sm', disabled: busy || reportWorking || !String(reportDraft || '').trim(), onClick: saveReportEdit },
+            reportWorking ? t('saving') : t('reportSave'),
+          ),
+        ),
+      )
+    } else {
+      body.push(
+        h(
+          'pre',
+          { key: 'content', className: 'wdt-report-pre' },
+          reportContent ? reportContent.slice(0, 2600) + (reportContent.length > 2600 ? '\n…' : '') : t('reportNotGenerated'),
+        ),
+        h(
+          'div',
+          { key: 'report-actions', className: 'wdt-rem-report-actions' },
+          h(
+            'button',
+            { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: busy || reportWorking, onClick: startReportEdit },
+            h(Icon, { name: 'edit', size: 13 }),
+            h('span', null, t('reportEdit')),
+          ),
+          h(
+            'button',
+            { type: 'button', className: 'wdt-btn wdt-btn-soft wdt-btn-sm', disabled: busy || reportWorking, onClick: regenerateReport },
+            h(Icon, { name: 'refresh', size: 13 }),
+            h('span', null, reportWorking ? t('reportGenerating') : reportContent ? t('reportRegenerate') : t('reportGenerate')),
+          ),
+        ),
+      )
+    }
     if (report) {
       const notes = []
       if (report.source === 'llm') notes.push(tf(t, 'reportByModel', { model: report.model || '' }))
       if (report.warning) notes.push(report.warning)
+      if (report.edited) notes.push(tf(t, 'reportEditedNote', { time: report.editedAt ? fmtTime(report.editedAt) : '' }))
       if (notes.length) body.push(h('div', { key: 'report-note', className: 'wdt-rem-note' }, notes.join(' · ')))
     }
   } else {
@@ -429,6 +498,40 @@ export function ReminderHost({ t, onOpenPanel }) {
   )
   const quickUpdate = useCallback((id, patch) => runOp('update', { id, patch }), [runOp])
   const saveSummary = useCallback((date, text) => runOp('setSummary', { date, summary: text }), [runOp])
+  const saveReport = useCallback(
+    async (weekStart, content) => {
+      setBusy(true)
+      try {
+        const body = await apiOp('reportEdit', { week: weekStart, content })
+        if (mountedRef.current) setData(body.data)
+        flash(t('reportEdited'))
+        return true
+      } catch (e) {
+        if (mountedRef.current) flash((e && e.message) || String(e))
+        return false
+      } finally {
+        if (mountedRef.current) setBusy(false)
+      }
+    },
+    [flash, t],
+  )
+  const regenerateReport = useCallback(
+    async (weekStart) => {
+      setBusy(true)
+      try {
+        const body = await apiOp('report', { week: weekStart, generate: true })
+        if (mountedRef.current) setData(body.data)
+        flash(t('reportGenerated'))
+        return true
+      } catch (e) {
+        if (mountedRef.current) flash((e && e.message) || String(e))
+        return false
+      } finally {
+        if (mountedRef.current) setBusy(false)
+      }
+    },
+    [flash, t],
+  )
   const draftSummary = useCallback(async (date) => {
     try {
       const body = await apiOp('summaryDraft', { date })
@@ -507,6 +610,8 @@ export function ReminderHost({ t, onOpenPanel }) {
           onSilence: silence,
           onSaveSummary: (text) => saveSummary(reminder.date, text),
           onDraftSummary: draftSummary,
+          onSaveReport: saveReport,
+          onRegenerateReport: regenerateReport,
         })
       : null,
     toast ? h('div', { className: 'wdt-global-toast', role: 'alert' }, toast) : null,

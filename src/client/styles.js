@@ -382,6 +382,8 @@ export const CSS = [
   '.wdt-rem-summary-saved{font-size:11px;font-weight:500;color:var(--dsw-alias-state-success-primary,#1f9d5c)}',
   '.wdt-rem-summary-input{min-height:64px;resize:vertical;font-size:12.5px}',
   '.wdt-rem-summary-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
+  '.wdt-rem-report-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
+  '.wdt-rem-report-editor{min-height:220px}',
   '@media (max-width:640px){.wdt-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wdt-week{gap:2px}.wdt-day{width:36px}}',
   '@media (prefers-reduced-motion:reduce){.wdt-panel *,.wdt-panel *::before,.wdt-panel *::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}',
 ].join('\n')
