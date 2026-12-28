@@ -16,9 +16,9 @@ DeepSeek Harness（DSH）的工作日待办与完成度记录插件。用一句�
 
 ## 安装
 
-要求：DSH Web 版 `^0.3.0-rc.4`（见 `package.json` 的 `engines.dsh`）；Node.js 22+（仅开发 / 构建时需要）。
+要求：DSH Web 版 `^0.4.0-rc.1`（见 `package.json` 的 `engines.dsh`）；Node.js 22+（仅开发 / 构建时需要）。
 
-在 DSH 的插件管理中安装 bundle，目标填 `dsh-workday-todos`（或固定版本 `dsh-workday-todos@1.16.0`）——例如对助手说「安装 dsh-workday-todos 插件」，由 `plugin_manager` 的 `install_bundle` 完成安装并启用。安装后：工具出现在新会话的工具列表里，侧边栏出现「工作日待办」入口。
+在 DSH 的插件管理中安装 bundle，目标填 `dsh-workday-todos`（或固定版本 `dsh-workday-todos@1.16.1`）——例如对助手说「安装 dsh-workday-todos 插件」，由 `plugin_manager` 的 `install_bundle` 完成安装并启用。安装后：工具出现在新会话的工具列表里，侧边栏出现「工作日待办」入口。
 
 > 插件默认开启早上 09:00 / 下班 18:00（工作日）提醒和每周五 17:00 的周报，可在页面右上角齿轮设置里调整或关闭。
 
@@ -160,7 +160,7 @@ npm run build      # node scripts/build-client.mjs
 npm test           # 运行全部单元测试
 ```
 
-兼容性：DSH `^0.3.0-rc.4`（`engines.dsh`），Web 客户端；运行时零第三方依赖，`client.js` 为预构建产物，安装时无需构建。
+兼容性：DSH `^0.4.0-rc.1`（`engines.dsh`），Web 客户端；运行时零第三方依赖，`client.js` 为预构建产物，安装时无需构建。
 
 ## 许可证
 
